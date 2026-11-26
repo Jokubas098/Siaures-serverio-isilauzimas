@@ -255,7 +255,7 @@ input.ok{border-color:var(--g);border-width:2px}
 @keyframes ansIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion: reduce){ .tcur{animation:none} .ans.reveal > *{animation:none} }
 /* GLITCH ATAKA */
-#glitchLayer{position:fixed;inset:0;z-index:400;overflow:hidden;cursor:not-allowed;background:rgba(0,0,0,0);transition:background 10s linear}
+#glitchLayer{position:fixed;inset:0;z-index:400;overflow:hidden;cursor:not-allowed;background:rgba(0,0,0,0);transition:background 20s linear}
 #glitchLayer.on{background:rgba(10,0,4,.35)}
 #glitchLayer .gw{position:absolute;font-weight:900;white-space:nowrap;pointer-events:none;line-height:1;text-shadow:0 0 6px currentColor;animation:gwIn .18s ease-out both}
 @keyframes gwIn{from{opacity:0;transform:var(--r) scale(1.8)}to{opacity:1;transform:var(--r) scale(1)}}
@@ -735,6 +735,7 @@ function decoys(pw, n){
 }
 const AVATARS = ["👾","🤖","👽","💀","🦊","🐺","🐉","🦉","🐙","🦈","🐱","🐼"];
 const PREFIX = "snhack-lt-";
+const GLITCH_SECS = 20;   /* kiek sekundžių trunka glitch ataka */
 const TEAMS = [
   {name:'Raudoni', em:'🔴', col:'#ff3b5c'},
   {name:'Mėlyni',  em:'🔵', col:'#4de1ff'},
@@ -781,7 +782,7 @@ const RULES_HTML = `<div class="rules"><h3>// TAISYKLĖS</h3><ol>
   <li><b>Pasirink vieną iš 3 serverio dėžių.</b> Kas jose gali būti:
     <div class="loot"><span>₿ <b>KriptoCoin</b> – taškai</span><span>⚡ <b>x2</b> – kitas lobis dvigubas</span>
     <span>💎 <b>x2 / x3</b> – padaugina VISUS tavo taškus (retas!)</span>
-    <span>👾 <b>Glitch</b> – 10 s užtvindo draugo ekraną šiukšlėmis</span>
+    <span>👾 <b>Glitch</b> – ${GLITCH_SECS} s užtvindo draugo ekraną šiukšlėmis</span>
     <span>🛡️ <b>Ugniasienė</b> – apsaugo nuo 1 įsilaužimo</span><span>🔓 <b>Įsilaužimas</b> – vogk iš draugo</span>
     <span>🦠 <b>Virusas</b> – prarandi 15 %</span><span>💾 <b>Tuščias failas</b> – nieko</span></div></li>
   <li><b>Įsilaužimas:</b> pasirink draugą ir per <b>8 sekundes</b> atspėk jo slaptažodį iš 4 variantų. Variantai labai panašūs – žiūrėk atidžiai (0 ir O, 1 ir l, 3 ir e)! Pavyks – pavogsi <b>10–30 %</b> jo KriptoCoin.</li>
@@ -899,7 +900,7 @@ function hostHandle(conn, d){
       p.chests--;
       if(tg.shield){ tg.shield=false; hSend(tg,{t:'glitchBlocked', by:p.name}); hSend(p,{t:'glitchRes', blocked:true, tname:tg.name});
         hostFeed(`🛡️ ${tagP(tg)} ugniasienė atrėmė ${tagP(p)} glitch'ą!`, ''); hostState(); break; }
-      hSend(tg,{t:'glitched', by:p.name, byav:p.av, secs:10});
+      hSend(tg,{t:'glitched', by:p.name, byav:p.av, secs:GLITCH_SECS});
       hostFeed(`👾 ${tagP(p)} užtvindė ${tagP(tg)} ekraną glitch'u!`, 'good');
       break; }
     case 'mult': {
@@ -1308,7 +1309,7 @@ function clientHandle(d){
       toast(`🛡️ Tavo ugniasienė sustabdė ${d.by}!`, true); break;
     case 'virus':
       addLog($('pLog'), `🦠 Virusas! Praradai ₿ ${fmt(d.amt)}`, 'bad'); break;
-    case 'glitched': runGlitch(Math.min(15,Math.max(3,+d.secs||10)), d.by, d.byav); toast(`👾 ${d.byav||''} ${d.by||''} paleido glitch'ą tavo ekrane!`, false); break;
+    case 'glitched': runGlitch(Math.min(60,Math.max(3,+d.secs||GLITCH_SECS)), d.by, d.byav); toast(`👾 ${d.byav||''} ${d.by||''} paleido glitch'ą tavo ekrane!`, false); break;
     case 'glitchBlocked': toast(`🛡️ Ugniasienė sustabdė ${d.by} glitch'ą!`, true); break;
     case 'glitchRes': if(d.blocked) toast(`🛡️ ${d.tname} ugniasienė atrėmė tavo glitch'ą`, false); break;
     case 'hackOpts': if(C.awaitHack===d.target){ C.awaitHack=null; clearTimeout(C.hackT); showPwGuess(d); } break;
@@ -1654,7 +1655,7 @@ function chooseGlitchTarget(){
   const main=$('main');
   main.innerHTML=`<div class="center"><div class="qhead" style="color:#c77dff">// GLITCH.EXE PARUOŠTAS</div>
     <p class="title2" style="color:#c77dff;text-shadow:0 0 12px #c77dff">👾 Kieno ekraną užtvindyti?</p>
-    <div class="muted" style="font-size:.85rem">10 sekundžių jis negalės atsakinėti!</div></div><div class="targets"></div>`;
+    <div class="muted" style="font-size:.85rem">${GLITCH_SECS} sekundžių jis negalės atsakinėti!</div></div><div class="targets"></div>`;
   const box=main.querySelector('.targets');
   list.forEach(p=>{ const b=document.createElement('button'); b.className='tg';
     b.innerHTML=`<div class="av">${p.av}</div><div class="nm"></div>${C.mode?teamChip(p.team):''}<div class="gold">₿ ${fmt(p.coins)}</div>`;
@@ -1687,7 +1688,7 @@ function runGlitch(secs, by, byav){
       w.style.cssText=`left:${(Math.random()*105-5).toFixed(1)}%;top:${(Math.random()*105-5).toFixed(1)}%;font-size:${size}rem;color:${COLS[Math.floor(Math.random()*COLS.length)]};--r:rotate(${Math.round(Math.random()*60-30)}deg);transform:var(--r);font-family:${Math.random()<.5?"'Orbitron',monospace":"'JetBrains Mono',monospace"}`;
       layer.appendChild(w);
     }
-    while(layer.childElementCount>1600) layer.firstChild.remove();
+    while(layer.childElementCount>2200) layer.firstChild.remove();
     const s2=Math.ceil((end-now)/1000); if(s2!==left){ left=s2; const sp=bar.querySelector('span'); if(sp) sp.textContent=left; }
     glitchT=setTimeout(spawn, Math.max(16, 140-prog*125));
   };

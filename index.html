@@ -544,7 +544,7 @@ select.right{border-color:var(--g);background:#063b1f;color:#e9fff2}select.wrong
   <div class="tag">// PRISIJUNGTA ✔</div>
   <div style="font-size:4rem;margin:10px 0" id="wAv"></div>
   <h1 class="glow" style="font-size:1.8rem" id="wName"></h1>
-  <p class="muted">Tavo slaptažodis: <span class="cyan" id="wPw"></span> – niekam nesakyk!</p>
+  <p class="muted">🔐 Slaptažodį pasirinksi, kai mokytojas pradės žaidimą.</p>
   <p style="margin-top:24px"><span class="spinner"></span>Laukiama, kol mokytojas pradės žaidimą...</p>
   <div id="wTeam"></div>
   <p class="muted" id="wCount"></p>
@@ -891,6 +891,7 @@ function hostHandle(conn, d){
       p.coins += amt; hostState(); break; }
     case 'virus': { const amt=Math.floor(p.coins*0.15); p.coins-=amt; p.lost+=amt; hSend(p,{t:'virus',amt}); hostState(); break; }
     case 'shield': p.shield = true; hostState(); break;
+    case 'setpw': if(!p.pwSet && PASSWORDS.includes(d.pw)){ p.pw=d.pw; p.pwSet=true; } break;
     case 'glitch': {
       if(!(p.chests>0)) break;
       const tg=H.players.get(d.target);
@@ -948,7 +949,7 @@ function hostJoin(conn, d){
     let name = cleanName(d.name), base=name, i=2;
     const taken = n => [...H.players.values()].some(x=>!x.kicked && x.name.toLowerCase()===n.toLowerCase());
     while(taken(name)) name = (base.slice(0,11)+'_'+(i++));
-    const pw = PASSWORDS.includes(d.pw) ? d.pw : pick(PASSWORDS);
+    const pw = pick(PASSWORDS);   /* laikinas – mokinys pasirenka savo, kai prasideda žaidimas */
     p = { id:'p'+Math.random().toString(36).slice(2,9), token:Math.random().toString(36).slice(2)+Date.now().toString(36),
           name, av: AVATARS.includes(d.av)?d.av:pick(AVATARS), pw, coins:0, shield:false,
           right:0, wrong:0, hacks:0, hackTries:0, stolen:0, lost:0, missed:{}, online:true, kicked:false };
@@ -958,7 +959,7 @@ function hostJoin(conn, d){
   }
   const old = H.conns.get(p.id); if(old && old!==conn){ old.__pid=null; try{ old.close(); }catch(e){} }
   conn.__pid = p.id; H.conns.set(p.id, conn); p.online = true;
-  try{ conn.send({t:'welcome', id:p.id, token:p.token, name:p.name, av:p.av, pw:p.pw, phase:H.phase, left:H.left, coins:p.coins, questions:H.questions}); }catch(e){}
+  try{ conn.send({t:'welcome', id:p.id, token:p.token, name:p.name, av:p.av, pwSet:!!p.pwSet, phase:H.phase, left:H.left, coins:p.coins, questions:H.questions}); }catch(e){}
   renderLobby(); hostState();
 }
 
@@ -1007,7 +1008,7 @@ $('hStart').onclick = ()=>{
   H.phase='game'; H.left=H.duration; $('hLog').innerHTML='';
   assignTeams(false);
   document.querySelectorAll('#hMode button').forEach(b=>b.disabled=true); $('hShuffle').disabled=true;
-  H.players.forEach(p=>{ p.coins=0; p.shield=false; p.right=p.wrong=p.hacks=p.hackTries=p.stolen=p.lost=0; p.chests=0; p.missed={}; });
+  H.players.forEach(p=>{ p.coins=0; p.shield=false; p.right=p.wrong=p.hacks=p.hackTries=p.stolen=p.lost=0; p.chests=0; p.missed={}; p.pwSet=false; p.pw=pick(PASSWORDS); });
   H.qs={}; H.startedAt=new Date();
   show('hGame'); hostFeed(H.mode ? `▶ Komandų žaidimas prasidėjo! ${TEAMS.slice(0,H.mode).map(t=>t.em+' '+t.name).join(' vs ')}` : '▶ Žaidimas prasidėjo! Sėkmės, hakeriai!', 'good');
   hBroadcast({t:'start', left:H.left, questions:H.questions});
@@ -1142,6 +1143,12 @@ async function tLine(run, text, cls, speed){
 function termGo(){ /* po animacijos – į laukimo / žaidimo ekraną */
   TERM.active=false; const f=TERM.after; TERM.after=null; if(f) f();
 }
+/* žaidimo pradžia: jei slaptažodis dar nepasirinktas – terminalo seka, kitaip iškart į žaidimą */
+function beginGameIntro(){
+  C.phase='game';
+  if(C.screen==='play' || C.screen==='term') return;
+  if(C.pwSet) enterPlay(); else runTerminal();
+}
 async function runTerminal(){
   const run=++TERM.run; TERM.active=true; TERM.after=null; TERM.animDone=false;
   const out=$('termOut'); out.innerHTML=''; show('term'); C.screen='term';
@@ -1162,8 +1169,7 @@ async function runTerminal(){
         b.onclick=()=>{ if(box.dataset.done) return; box.dataset.done='1'; b.classList.add('on'); box.querySelectorAll('button').forEach(x=>x.disabled=true); res(pw); }; });
     });
     const pw=await picked; if(run!==TERM.run) throw 'stop';
-    C.pw=pw;
-    doJoin();                        /* jungiamės kol rodoma animacija */
+    C.pw=pw; C.pwSet=true; cSend({t:'setpw', pw});
     await tsleep(250);
     await tLine(run, '> Tapatybė patvirtinta', 'ok');
     await tLine(run, '> Kraunama įsilaužimo programinė įranga...');
@@ -1172,9 +1178,8 @@ async function runTerminal(){
     await tLine(run, '>');
     await tLine(run, '> Paleidžiama...', 'ok');
     await tsleep(900);
-    TERM.animDone=true;
-    if(TERM.after) termGo();
-    else { const w=await tLine(run, '> Laukiama atsakymo iš serverio', 'dim'); const sp=document.createElement('span'); sp.className='spinner'; sp.style.marginLeft='10px'; w.appendChild(sp); }
+    TERM.animDone=true; TERM.active=false;
+    if(run===TERM.run && C.phase==='game') enterPlay();
   }catch(e){ if(e!=='stop') console.error(e); }
 }
 function termError(msg){
@@ -1194,8 +1199,9 @@ $('jGo').onclick = ()=>{
   if(code.length!==5){ $('jErr').textContent='Įvesk 5 skaitmenų žaidimo kodą.'; return; }
   if(!name){ $('jErr').textContent='Įvesk savo hakerio vardą.'; $('jName').focus(); return; }
   $('jErr').textContent='';
-  C.code=code; C.name=name.slice(0,14); C.token=null; C.kicked=false; C.pw=null;
-  runTerminal();
+  C.code=code; C.name=name.slice(0,14); C.token=null; C.kicked=false; C.pw=null; C.pwSet=false;
+  $('jGo').disabled=true; $('jErr').innerHTML='<span class="spinner"></span><span class="muted">Jungiamasi prie serverio...</span>';
+  doJoin();
 };
 function doJoin(){
   const saved=ss.get('snhack'); if(saved && saved.code===C.code && saved.token){ C.token=saved.token; }
@@ -1274,10 +1280,11 @@ function clientHandle(d){
       setTimeout(flushOutbox, 300);
       ss.set('snhack',{code:C.code,name:C.name,av:C.av,token:C.token});
       $('jGo').disabled=false; $('jErr').textContent='';
-      $('wAv').textContent=C.av; $('wName').textContent=C.name; $('wPw').textContent=C.pw;
+      $('wAv').textContent=C.av; $('wName').textContent=C.name;
       $('pName').textContent=`${C.av} ${C.name}`;
-      { const go=()=>{ if(d.phase==='game' || C.phase==='game'){ if(C.screen!=='play') enterPlay(); } else { C.phase='lobby'; show('wait'); C.screen='wait'; } };
-        if(TERM.active && !TERM.animDone){ TERM.after=go; } else { TERM.active=false; go(); } }
+      if(d.pwSet) C.pwSet=true;
+      if(d.phase==='game') beginGameIntro();
+      else if(C.screen!=='term'){ C.phase='lobby'; show('wait'); C.screen='wait'; }
       break;
     case 'reject': joinFail(d.why); break;
     case 'kicked':
@@ -1287,12 +1294,12 @@ function clientHandle(d){
       C.list=d.list; C.left=d.left; C.coins=d.you.coins; C.shield=d.you.shield; C.mode=d.mode||0; C.team=d.you.team;
       $('pTeam').innerHTML = C.mode ? teamChip(C.team) : '';
       $('wTeam').innerHTML = C.mode && TEAMS[C.team] ? `<div class="teamBanner" style="color:${TEAMS[C.team].col}">Tavo komanda: ${TEAMS[C.team].em} ${TEAMS[C.team].name}</div>` : '';
-      if(d.phase==='game' && C.screen!=='play'){ if(TERM.active && !TERM.animDone){ C.phase='game'; TERM.after=()=>enterPlay(); } else enterPlay(); }
+      if(d.phase==='game' && C.screen!=='play' && C.screen!=='term') beginGameIntro();
       if(C.screen==='wait') $('wCount').textContent=`Prisijungę žaidėjai: ${d.list.length}`;
       renderClient(); break;
     case 'start': if(d.questions) C.questions = cleanQuestions(d.questions);
-      if(TERM.active && !TERM.animDone){ C.phase='game'; TERM.after=()=>enterPlay(); } else enterPlay(); break;
-    case 'lobby': C.phase='lobby'; C.screen='wait'; show('wait'); break;
+      C.pwSet=false; beginGameIntro(); break;
+    case 'lobby': TERM.run++; TERM.active=false; C.phase='lobby'; C.pwSet=false; C.screen='wait'; show('wait'); break;
     case 'feed': addLog($('pLog'), d.text, d.cls); break;
     case 'hacked':
       toast(`⚠ ${d.byav} ${d.by} atspėjo tavo slaptažodį ir pavogė ₿ ${fmt(d.amt)}!`, false);
@@ -1307,7 +1314,7 @@ function clientHandle(d){
     case 'hackOpts': if(C.awaitHack===d.target){ C.awaitHack=null; clearTimeout(C.hackT); showPwGuess(d); } break;
     case 'hackRes': if(C.awaitRes){ C.awaitRes=null; clearTimeout(C.hackT); showHackResult(d); } break;
     case 'hackFail': if(C.awaitHack||C.awaitRes){ C.awaitHack=null; C.awaitRes=null; clearTimeout(C.hackT); toast(d.why||'Įsilaužti nepavyko', false); nextQuestion(); } break;
-    case 'end': stopGlitch(); C.phase='end'; C.screen='end'; renderEnd(d.ranking, d.place, d.stats, d.teams, d.myTeam); break;
+    case 'end': stopGlitch(); TERM.run++; TERM.active=false; C.phase='end'; C.screen='end'; renderEnd(d.ranking, d.place, d.stats, d.teams, d.myTeam); break;
   }
 }
 

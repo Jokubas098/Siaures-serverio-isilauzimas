@@ -921,7 +921,7 @@ function hostHandle(conn, d){
       const tid = H.pending.get(p.id); H.pending.delete(p.id); p.hackTries++;
       const tg = H.players.get(tid);
       if(!tg || tid!==d.target){ hSend(p,{t:'hackFail',why:'Įsilaužimas nebegalioja'}); break; }
-      if(d.pw !== tg.pw){ hSend(p,{t:'hackRes', ok:false, timeout:d.pw===null, pw:tg.pw, tname:tg.name}); break; }
+      if(d.pw !== tg.pw){ hSend(p,{t:'hackRes', ok:false, timeout:d.pw===null, tname:tg.name}); break; }   /* tikrojo slaptažodžio nesiunčiame */
       if(tg.shield){
         tg.shield=false;
         hSend(p,{t:'hackRes', ok:false, blocked:true, tname:tg.name});
@@ -1742,13 +1742,14 @@ function sendGuess(target, pw){
 }
 function showHackResult(d){
   const res=$('hres'); if(!res){ nextQuestion(); return; }
+  const opts=document.querySelector('#main .pw'); if(opts) opts.remove();   /* variantų po rezultato nebematome */
+  const tm=$('gtime'); if(tm) tm.parentElement.remove();
   if(d.ok){
     res.innerHTML=`<p class="title2 glow" style="margin-top:22px">✔ ĮSILAUŽTA!</p><div class="gold" style="font-size:1.3rem;font-weight:800">Pavogei ₿ ${fmt(d.amt)} (${d.pct}%)</div>`;
   } else if(d.blocked){
     res.innerHTML=`<p class="lock glitch" style="margin-top:22px">🛡️ UGNIASIENĖ</p><div class="muted">Slaptažodis teisingas, bet taikinys buvo apsisaugojęs!</div>`;
   } else {
-    res.innerHTML=`<p class="lock glitch" style="margin-top:22px">${d.timeout?'⏱ LAIKAS BAIGĖSI':'ACCESS DENIED'}</p><div class="muted">Tikrasis slaptažodis buvo: <span class="cyan"></span></div>`;
-    res.querySelector('.cyan').textContent=d.pw;
+    res.innerHTML=`<p class="lock glitch" style="margin-top:22px">${d.timeout?'⏱ LAIKAS BAIGĖSI':'ACCESS DENIED'}</p><div class="muted">${d.timeout?'Nespėjai pasirinkti – įsilaužimas nepavyko.':'Slaptažodis neteisingas – įsilaužimas nepavyko.'}</div>`;
   }
   setTimeout(nextQuestion,2000);
 }

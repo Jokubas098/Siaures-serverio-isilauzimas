@@ -255,7 +255,7 @@ input.ok{border-color:var(--g);border-width:2px}
 @keyframes ansIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion: reduce){ .tcur{animation:none} .ans.reveal > *{animation:none} }
 /* GLITCH ATAKA */
-#glitchLayer{position:fixed;inset:0;z-index:400;overflow:hidden;cursor:not-allowed;background:rgba(0,0,0,0);transition:background 20s linear}
+#glitchLayer{position:fixed;inset:0;z-index:400;overflow:hidden;cursor:not-allowed;background:rgba(0,0,0,0);transition:background 10s linear}
 #glitchLayer.on{background:rgba(10,0,4,.35)}
 #glitchLayer .gw{position:absolute;font-weight:900;white-space:nowrap;pointer-events:none;line-height:1;text-shadow:0 0 6px currentColor;animation:gwIn .18s ease-out both}
 @keyframes gwIn{from{opacity:0;transform:var(--r) scale(1.8)}to{opacity:1;transform:var(--r) scale(1)}}
@@ -735,7 +735,7 @@ function decoys(pw, n){
 }
 const AVATARS = ["👾","🤖","👽","💀","🦊","🐺","🐉","🦉","🐙","🦈","🐱","🐼"];
 const PREFIX = "snhack-lt-";
-const GLITCH_SECS = 20;   /* kiek sekundžių trunka glitch ataka */
+const GLITCH_SECS = 10;   /* kiek sekundžių trunka glitch ataka */
 const TEAMS = [
   {name:'Raudoni', em:'🔴', col:'#ff3b5c'},
   {name:'Mėlyni',  em:'🔵', col:'#4de1ff'},
@@ -900,7 +900,7 @@ function hostHandle(conn, d){
       p.chests--;
       if(tg.shield){ tg.shield=false; hSend(tg,{t:'glitchBlocked', by:p.name}); hSend(p,{t:'glitchRes', blocked:true, tname:tg.name});
         hostFeed(`🛡️ ${tagP(tg)} ugniasienė atrėmė ${tagP(p)} glitch'ą!`, ''); hostState(); break; }
-      hSend(tg,{t:'glitched', by:p.name, byav:p.av, secs:GLITCH_SECS});
+      hSend(tg,{t:'glitched', by:p.name, byav:p.av, secs:GLITCH_SECS}); p.glSent=(p.glSent||0)+1; tg.glGot=(tg.glGot||0)+1;
       hostFeed(`👾 ${tagP(p)} užtvindė ${tagP(tg)} ekraną glitch'u!`, 'good');
       break; }
     case 'mult': {
@@ -1321,7 +1321,7 @@ function clientHandle(d){
 
 function enterPlay(){
   C.phase='game'; C.screen='play'; show('play');
-  $('pLog').innerHTML=''; C.deck=shuffle(myQs()); C.qi=0; C.right=0; C.streak=0; C.double=false; C.busy=false;
+  $('pLog').innerHTML=''; C.deck=shuffle(myQs()); C.qi=0; C.right=0; C.streak=0; C.bag=null; C.half=0; C.double=false; C.busy=false;
   renderClient(); nextQuestion();
 }
 
@@ -1605,9 +1605,36 @@ function rollReward(){
   if(others>0 && r<0.65) return {type:'glitch', ic:'👾', txt:'GLITCH ATAKA'};
   return {type:'coins', ic:'₿', amt:Math.round(base*pick([1,1,1.5,2,2,3,5]))};
 }
+/* ---------- teisingas lobių paskirstymas: kiekvienas žaidėjas turi savo „maišą“ ----------
+   Kas 5 atidarytas dėžes kiekvienas gauna bent 1 įsilaužimą; kas 10 – 2 įsilaužimus, 1 glitch,
+   1 ⚡x2, 1 ugniasienę, 1 virusą arba tuščią failą, 1 💎x2 arba ₿, ir 3 ₿. Tvarka atsitiktinė. */
+function makeReward(k){
+  const base = 10 + Math.floor((C.right-1)*4);
+  const others = C.list.filter(p=>p.id!==C.me && !(C.mode && p.team===C.team)).length;
+  if((k==='hack'||k==='glitch') && !others) k='coins';
+  switch(k){
+    case 'hack':   return {type:'hack', ic:'🔓', txt:'ĮSILAUŽIMAS'};
+    case 'glitch': return {type:'glitch', ic:'👾', txt:'GLITCH ATAKA'};
+    case 'x2':     return {type:'x2', ic:'⚡', txt:'x2 KITAS LOBIS'};
+    case 'shield': return {type:'shield', ic:'🛡️', txt:'UGNIASIENĖ'};
+    case 'virus':  return {type:'virus', ic:'🦠', txt:'VIRUSAS −15%'};
+    case 'none':   return {type:'none', ic:'💾', txt:'Tuščias failas'};
+    case 'mult2':  return {type:'mult', k:2, ic:'💎', txt:'x2 VISI TAŠKAI'};
+  }
+  if(Math.random()<0.04) return {type:'mult', k:3, ic:'💎', txt:'x3 VISI TAŠKAI'};
+  return {type:'coins', ic:'₿', amt:Math.round(base*pick([1,1,1.5,2,2,3,5]))};
+}
+function drawReward(){
+  if(!C.bag || !C.bag.length){
+    C.half=(C.half||0)+1;
+    C.bag = C.half%2 ? shuffle(['hack','glitch','x2','coins','coins'])
+                     : shuffle(['hack','shield', Math.random()<.5?'virus':'none', Math.random()<.5?'mult2':'coins','coins']);
+  }
+  return makeReward(C.bag.pop());
+}
 function showChests(){
   if(C.phase!=='game') return;
-  const rewards=[rollReward(),rollReward(),rollReward()];
+  const rewards=[rollReward(),rollReward(),rollReward()];   /* neatidarytos dėžės – tik parodymui */
   const main=$('main');
   main.innerHTML=`<div class="center"><div class="qhead">// PRIEIGA SUTEIKTA ✔</div>
     <p class="title2 glow" id="chestTitle"></p>
@@ -1616,6 +1643,7 @@ function showChests(){
   typeText($('chestTitle'),'Pasirink serverio dėžę',500);
   const chests=[...main.querySelectorAll('.chest')];
   chests.forEach((c,i)=>c.onclick=()=>{
+    rewards[i]=drawReward();   /* tikrasis lobis – iš žaidėjo maišo */
     const dbl=C.double;
     c.dataset.mine='1';
     chests.forEach((x,j)=>{ x.disabled=true; reveal(x,rewards[j],dbl && j===i); if(j!==i) x.classList.add('dim'); });

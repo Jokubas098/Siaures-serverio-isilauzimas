@@ -1144,7 +1144,7 @@ function infLoop(){
   H.infTimer=setInterval(()=>{
     let any=false; const now=Date.now();
     H.players.forEach(o=>{ if(o.adm && o.inf && !o.kicked){ any=true;
-      if(H.phase==='game'){ o.coins+=now-(o.infT||now); hSend(o,{t:'state', phase:H.phase, left:H.left, list:publicList(), mode:H.mode, you:{coins:o.coins, shield:o.shield, team:H.mode?o.team:null}}); }
+      if(H.phase==='game'){ o.coins+=now-(o.infT||now); hSend(o,{t:'state', phase:H.phase, left:H.left, list:publicList(), mode:H.mode, you:{coins:o.coins, shield:o.shield, team:H.mode?o.team:null, inf:true}}); }
       o.infT=now; } });
     if(!any){ clearInterval(H.infTimer); H.infTimer=null; }
   },100);
@@ -1154,7 +1154,7 @@ function hostFeed(text, cls){ addLog($('hLog'), `[${mmss(H.duration-H.left)}] ${
 let lastRender=0;
 function hostState(){
   const list = publicList();
-  H.players.forEach(p=>{ if(!p.kicked) hSend(p,{t:'state', phase:H.phase, left:H.left, list, mode:H.mode, you:{coins:p.coins, shield:p.shield, team:H.mode?p.team:null}}); });
+  H.players.forEach(p=>{ if(!p.kicked) hSend(p,{t:'state', phase:H.phase, left:H.left, list, mode:H.mode, you:{coins:p.coins, shield:p.shield, team:H.mode?p.team:null, inf:!!(p.adm&&p.inf)}}); });
   hostRender(list);
 }
 function hostRender(list){
@@ -1419,7 +1419,7 @@ function clientHandle(d){
       C.kicked=true; ss.del('snhack'); show('home'); toast('Mokytojas pašalino tave iš žaidimo.', false);
       try{C.peer.destroy();}catch(e){} break;
     case 'state':
-      C.list=d.list; C.left=d.left; C.coins=d.you.coins; C.shield=d.you.shield; C.mode=d.mode||0; C.team=d.you.team;
+      C.list=d.list; C.left=d.left; C.coins=d.you.coins; C.coinsAt=performance.now(); if(d.you.inf && !C.inf){ C.inf=true; requestAnimationFrame(infTick); } else if(!d.you.inf) C.inf=false; C.shield=d.you.shield; C.mode=d.mode||0; C.team=d.you.team;
       $('pTeam').innerHTML = C.mode ? teamChip(C.team) : '';
       $('wTeam').innerHTML = C.mode && TEAMS[C.team] ? `<div class="teamBanner" style="color:${TEAMS[C.team].col}">Tavo komanda: ${TEAMS[C.team].em} ${TEAMS[C.team].name}</div>` : '';
       if(d.phase==='game' && C.screen!=='play' && C.screen!=='term') beginGameIntro();
@@ -1506,7 +1506,13 @@ function enterPlay(){
 }
 
 function renderClient(){
-  $('pCoins').innerHTML = esc(`₿ ${fmt(C.coins)}` + (C.shield?' 🛡️':'') + (C.double?' ⚡':'')) + ((C.streak||0)>=2?`<span class="streakHud">🔥${C.streak}</span>`:'');
+  coinHud(C.coins);
+}
+/* infinity: skaičius ekrane auga po 1 kas milisekundę tarp serverio atnaujinimų */
+function infTick(){ if(!C.inf || C.phase!=='game'){ C.inf=false; return; }
+  coinHud(C.coins + Math.min(300, Math.floor(performance.now()-C.coinsAt))); requestAnimationFrame(infTick); }
+function coinHud(v){
+  $('pCoins').innerHTML = esc(`₿ ${fmt(v)}` + (C.shield?' 🛡️':'') + (C.double?' ⚡':'')) + ((C.streak||0)>=2?`<span class="streakHud">🔥${C.streak}</span>`:'');
   $('pTimer').textContent = mmss(C.left);
   $('pTimer').classList.toggle('low', C.left<=30);
   if(C.mode){

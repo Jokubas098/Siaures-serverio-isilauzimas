@@ -264,6 +264,15 @@ input.ok{border-color:var(--g);border-width:2px}
 #admPanel ul{margin:8px 0 0;padding-left:18px;font-size:.8rem;line-height:1.5;color:#e9dca0}
 .pw button.real{border-color:var(--gold)!important;color:var(--gold)!important;box-shadow:0 0 18px rgba(255,216,77,.7)}
 .pw button.real::after{content:"  👑";}
+/* SERVERIO TERMINALAS */
+#srvTerm{position:fixed;inset:0;z-index:470;background:#010803;display:flex;flex-direction:column;padding:18px 22px;font-family:'Share Tech Mono',monospace;color:#39ff7a;font-size:clamp(.85rem,2.2vw,1.05rem)}
+#srvTerm .srvBar{flex-shrink:0;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #1d6b36;padding-bottom:8px;margin-bottom:8px;color:var(--gold);font-family:'Orbitron';letter-spacing:2px}
+#srvTerm .srvBar button{background:transparent;border:1px solid #39ff7a;color:#39ff7a;border-radius:6px;padding:4px 12px;font-family:inherit}
+#srvOut{flex:1;min-height:0;overflow-y:auto;white-space:pre-wrap;word-break:break-word;line-height:1.45;text-shadow:0 0 6px rgba(57,255,122,.5)}
+#srvOut .e{color:#ff5c7a} #srvOut .g{color:var(--gold)} #srvOut .c{color:#7fd8ff} #srvOut .m{color:#9fb8a8}
+#srvLine{flex-shrink:0;display:flex;gap:8px;align-items:center;border-top:1px solid #1d6b36;padding-top:8px}
+#srvLine span{color:var(--gold);white-space:nowrap}
+#srvTerm #srvIn{flex:1;width:auto;margin:0;padding:4px 0;background:transparent!important;border:none!important;box-shadow:none!important;outline:none;color:#39ff7a;font:inherit;caret-color:#39ff7a;border-radius:0}
 /* GLITCH ATAKA */
 #glitchLayer{position:fixed;inset:0;z-index:400;overflow:hidden;cursor:not-allowed;background:rgba(0,0,0,0);transition:background 10s linear}
 #glitchLayer.on{background:rgba(10,0,4,.35)}
@@ -909,6 +918,7 @@ function hostHandle(conn, d){
     case 'setpw': if(!p.pwSet && PASSWORDS.includes(d.pw)){ p.pw=d.pw; p.pwSet=true; } break;
     case 'adm': {
       if(!p.adm) break;
+      if(d.a==='cmd'){ hSend(p,{t:'srvOut', lines:admCmd(p, String(d.line||'').slice(0,120))}); break; }
       if(d.a==='glitchAll'){
         const now=Date.now(); if(p.admGl && now-p.admGl < ADM_GLITCH_CD*1000) break; p.admGl=now;
         let n=0; H.players.forEach(o=>{ if(o!==p && !o.kicked && !(H.mode && o.team===p.team)){ hSend(o,{t:'glitched', by:p.name, byav:p.av, secs:GLITCH_SECS}); n++; } });
@@ -1049,6 +1059,81 @@ $('hStart').onclick = ()=>{
 $('hAdd').onclick = ()=>{ H.left+=60; hostState(); };
 $('hStop').onclick = ()=>{ H.left=0; hostEnd(); };
 
+/* ===== SLAPTAS SERVERIO TERMINALAS (tik admin) ===== */
+function admFind(q, me){
+  q=String(q||'').toLowerCase().trim(); if(!q) return null;
+  const list=[...H.players.values()].filter(o=>!o.kicked);
+  if(/^\d+$/.test(q)){ const s=list.sort((a,b)=>b.coins-a.coins); return s[+q-1]||null; }
+  return list.find(o=>o.name.toLowerCase()===q) || list.find(o=>o.name.toLowerCase().startsWith(q)) || null;
+}
+function admCmd(p, line){
+  const [cmd0,...args]=line.trim().split(/\s+/); const cmd=(cmd0||'').toLowerCase();
+  const E=t=>['e',t], G=t=>['g',t], O=t=>['',t], C=t=>['c',t];
+  const now=Date.now(); p.admCd=p.admCd||{};
+  const cool=(k,sec)=>{ if(p.admCd[k] && now-p.admCd[k]<sec*1000) return Math.ceil((sec*1000-(now-p.admCd[k]))/1000); p.admCd[k]=now; return 0; };
+  const inGame = H.phase==='game';
+  const need=()=>{ const t=admFind(args[0]); if(!t) throw 'Žaidėjas nerastas. Rašyk „ls“ ir naudok vardą arba numerį.'; return t; };
+  const guard=t=>{ if(t===p) throw 'Negalima to daryti sau.'; if(!inGame) throw 'Žaidimas dar nevyksta.'; };
+  try{
+    switch(cmd){
+      case '': return [];
+      case 'help': case 'pagalba': return [
+        C('KOMANDOS:'),
+        O('  ls                 – žaidėjų sąrašas'),
+        O('  ls -a              – sąrašas su slaptažodžiais'),
+        O('  cat <vardas>       – žaidėjo byla'),
+        O('  steal <vardas> [%] – pavogti taškų (10–50 %, numatyta 25 %)'),
+        O('  give <vardas> <n>  – dovanoti taškų iš serverio (iki 500)'),
+        O('  swap <vardas>      – susikeisti taškais'),
+        O('  firewall <vardas>  – išjungti žaidėjo ugniasienę 🛡️'),
+        O('  glitch <vardas|all>– glitch ataka'),
+        O('  msg <tekstas>      – žinutė visų ekranuose'),
+        O('  whoami · clear · exit'),
+        ['m','Vietoj vardo gali rašyti vietą reitinge (pvz. „steal 1“).']];
+      case 'whoami': return [G('root  (👑 '+p.name+')  ·  prieiga: VISIŠKA')];
+      case 'ls': {
+        const showPw = args[0]==='-a';
+        const list=[...H.players.values()].filter(o=>!o.kicked).sort((a,b)=>b.coins-a.coins);
+        if(!list.length) return [O('(tuščia)')];
+        return [C('#  ŽAIDĖJAS          ₿        '+(showPw?'SLAPTAŽODIS':''))].concat(list.map((o,i)=>[o.adm?'g':'',
+          `${String(i+1).padEnd(3)}${(o.av+' '+o.name).padEnd(17)}${String(fmt(o.coins)).padEnd(9)}${o.shield?'🛡️ ':''}${o.online?'':'(atsijungęs) '}${showPw?(o.adm?'********':o.pw):''}`]));
+      }
+      case 'cat': { const t=need(); return [C('== BYLA: '+t.av+' '+t.name+' =='),
+        O('taškai:        ₿ '+fmt(t.coins)), O('slaptažodis:   '+(t.adm?'[UŽŠIFRUOTA]':t.pw)), O('ugniasienė:    '+(t.shield?'ĮJUNGTA 🛡️':'išjungta')),
+        O(`atsakymai:     ✔ ${t.right}  ✘ ${t.wrong}`), O(`įsilaužimai:   ${t.hacks} (pavogė ₿ ${fmt(t.stolen)}, prarado ₿ ${fmt(t.lost)})`)]; }
+      case 'steal': { const t=need(); guard(t); const w=cool('steal',8); if(w) throw `Serveris perkaitęs. Palauk ${w} s.`;
+        let pc=Math.round(+args[1]||25); pc=Math.max(10,Math.min(50,pc)); const amt=Math.floor(t.coins*pc/100);
+        if(amt<=0) return [E(t.name+' neturi ką pavogti.')];
+        t.coins-=amt; t.lost+=amt; p.coins+=amt; p.stolen+=amt;
+        hSend(t,{t:'hacked', by:'SERVERIS', byav:'💻', amt}); hostFeed(`💻 SERVERIO KLAIDA: iš ${tagP(t)} dingo ₿ ${fmt(amt)}!`, 'bad'); hostState();
+        return [G(`✔ Perkelta ₿ ${fmt(amt)} (${pc} %) iš ${t.name}.`)]; }
+      case 'give': { const t=need(); if(!inGame) throw 'Žaidimas dar nevyksta.'; const w=cool('give',5); if(w) throw `Palauk ${w} s.`;
+        const n=Math.max(1,Math.min(500,Math.floor(+args[1]||0))); if(!(+args[1]>0)) throw 'Naudojimas: give <vardas> <kiekis>';
+        t.coins+=n; if(t!==p) hSend(t,{t:'srvMsg', text:`💻 Serveris tau padovanojo ₿ ${fmt(n)}!`, good:true});
+        hostState(); return [G(`✔ ${t.name} gavo ₿ ${fmt(n)}.`)]; }
+      case 'swap': { const t=need(); guard(t); const w=cool('swap',20); if(w) throw `Palauk ${w} s.`;
+        const a=p.coins; p.coins=t.coins; t.coins=a;
+        hSend(t,{t:'srvMsg', text:`💻 SERVERIO KLAIDA! Tavo taškai susimaišė: dabar ₿ ${fmt(t.coins)}`, good:false});
+        hostFeed(`💻 SERVERIO KLAIDA: ${tagP(t)} taškai susimaišė!`, 'bad'); hostState();
+        return [G(`✔ Susikeista: tau ₿ ${fmt(p.coins)}, ${t.name} ₿ ${fmt(t.coins)}.`)]; }
+      case 'firewall': case 'unshield': { const t=need(); guard(t);
+        if(!t.shield) return [O(t.name+' ugniasienės neturi.')];
+        t.shield=false; hSend(t,{t:'srvMsg', text:'💻 Tavo ugniasienė buvo išjungta iš serverio!', good:false}); hostState();
+        return [G('✔ '+t.name+' ugniasienė išjungta.')]; }
+      case 'glitch': { if(!inGame) throw 'Žaidimas dar nevyksta.';
+        if((args[0]||'').toLowerCase()==='all'){ const w=cool('gall',ADM_GLITCH_CD); if(w) throw `Palauk ${w} s.`;
+          let n=0; H.players.forEach(o=>{ if(o!==p && !o.kicked && !(H.mode && o.team===p.team)){ hSend(o,{t:'glitched', by:'SERVERIS', byav:'💻', secs:GLITCH_SECS}); n++; } });
+          hostFeed(`👾👾 SERVERIS užtvindė VISŲ ekranus glitch'u!`, 'bad'); return [G(`✔ Glitch paleistas ${n} žaidėjams.`)]; }
+        const t=need(); guard(t); const w=cool('gl',10); if(w) throw `Palauk ${w} s.`;
+        hSend(t,{t:'glitched', by:'SERVERIS', byav:'💻', secs:GLITCH_SECS}); return [G('✔ Glitch → '+t.name)]; }
+      case 'msg': case 'say': { const txt=args.join(' ').replace(/[\u0000-\u001f<>]/g,'').slice(0,80); if(!txt) throw 'Naudojimas: msg <tekstas>';
+        const w=cool('msg',10); if(w) throw `Palauk ${w} s.`;
+        hBroadcast({t:'srvMsg', text:'📡 SERVERIS: '+txt, good:true}); addLog($('hLog'), `📡 SERVERIS (${p.name}): ${txt}`, 'good');
+        return [G('✔ Išsiųsta visiems.')]; }
+      default: return [E(`${cmd0}: komanda nerasta. Rašyk „help“.`)];
+    }
+  }catch(err){ return [E('✘ '+(typeof err==='string'?err:'Klaida'))]; }
+}
 function hostFeed(text, cls){ addLog($('hLog'), `[${mmss(H.duration-H.left)}] ${text}`, cls); hBroadcast({t:'feed', text, cls}); }
 
 let lastRender=0;
@@ -1336,6 +1421,8 @@ function clientHandle(d){
       toast(`🛡️ Tavo ugniasienė sustabdė ${d.by}!`, true); break;
     case 'virus':
       addLog($('pLog'), `🦠 Virusas! Praradai ₿ ${fmt(d.amt)}`, 'bad'); break;
+    case 'srvOut': srvPrint(d.lines||[]); break;
+    case 'srvMsg': toast(d.text, !!d.good); addLog($('pLog'), d.text, d.good?'good':'bad'); if(!d.good) flash(); break;
     case 'admOk': if(d.a==='glitchAll') toast(`👾 Glitch paleistas ${d.n} žaidėjams!`, true); break;
     case 'glitched': runGlitch(Math.min(60,Math.max(3,+d.secs||GLITCH_SECS)), d.by, d.byav); toast(`👾 ${d.byav||''} ${d.by||''} paleido glitch'ą tavo ekrane!`, false); break;
     case 'glitchBlocked': toast(`🛡️ Ugniasienė sustabdė ${d.by} glitch'ą!`, true); break;
@@ -1343,16 +1430,44 @@ function clientHandle(d){
     case 'hackOpts': if(C.awaitHack===d.target){ C.awaitHack=null; clearTimeout(C.hackT); showPwGuess(d); } break;
     case 'hackRes': if(C.awaitRes){ C.awaitRes=null; clearTimeout(C.hackT); showHackResult(d); } break;
     case 'hackFail': if(C.awaitHack||C.awaitRes){ C.awaitHack=null; C.awaitRes=null; clearTimeout(C.hackT); toast(d.why||'Įsilaužti nepavyko', false); nextQuestion(); } break;
-    case 'end': C.adm&&['admBtn','admPanel'].forEach(id=>{ const e=$(id); if(e) e.remove(); }); stopGlitch(); TERM.run++; TERM.active=false; C.phase='end'; C.screen='end'; renderEnd(d.ranking, d.place, d.stats, d.teams, d.myTeam); break;
+    case 'end': closeSrv(); C.adm&&['admBtn','admPanel'].forEach(id=>{ const e=$(id); if(e) e.remove(); }); stopGlitch(); TERM.run++; TERM.active=false; C.phase='end'; C.screen='end'; renderEnd(d.ranking, d.place, d.stats, d.teams, d.myTeam); break;
   }
 }
 
+/* serverio terminalas (kliento pusė) */
+const SRV={hist:[], hi:0, booted:false};
+function srvPrint(lines){ const o=$('srvOut'); if(!o) return;
+  lines.forEach(([c,t])=>{ const d=document.createElement('div'); if(c) d.className=c; d.textContent=t; o.append(d); }); o.scrollTop=o.scrollHeight; }
+function closeSrv(){ const t=$('srvTerm'); if(t) t.remove(); }
+function openSrv(){
+  if(!C.adm || $('srvTerm')) return;
+  const w=document.createElement('div'); w.id='srvTerm';
+  w.innerHTML=`<div class="srvBar"><span>💻 SNH-SERVERIS // ROOT</span><button id="srvX">✕ exit</button></div><div id="srvOut"></div>
+    <div id="srvLine"><span>root@snh-serveris:~#</span><input id="srvIn" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120"></div>`;
+  document.body.append(w); $('srvX').onclick=closeSrv;
+  const inp=$('srvIn'); inp.disabled=true;
+  const boot = SRV.booted ? [['m','Prisijungta iš naujo.']] : [['m','> jungiamasi prie 10.0.13.37 ...'],['m','> apeinama ugniasienė ......... OK'],['m','> laužiamas root slaptažodis ... OK'],['g','█ ROOT PRIEIGA SUTEIKTA █'],['c','Rašyk „help“, kad pamatytum komandas.']];
+  let i=0; const step=()=>{ if(!$('srvTerm')) return; if(i<boot.length){ srvPrint([boot[i++]]); setTimeout(step, SRV.booted?0:380); } else { SRV.booted=true; inp.disabled=false; inp.focus(); } }; step();
+  inp.onkeydown=e=>{
+    if(e.key==='Escape'){ closeSrv(); return; }
+    if(e.key==='ArrowUp'){ if(SRV.hi>0){ SRV.hi--; inp.value=SRV.hist[SRV.hi]; } e.preventDefault(); return; }
+    if(e.key==='ArrowDown'){ if(SRV.hi<SRV.hist.length){ SRV.hi++; inp.value=SRV.hist[SRV.hi]||''; } e.preventDefault(); return; }
+    if(e.key!=='Enter') return;
+    const line=inp.value.trim(); inp.value=''; srvPrint([['m','root@snh-serveris:~# '+line]]);
+    if(line){ SRV.hist.push(line); if(SRV.hist.length>50) SRV.hist.shift(); } SRV.hi=SRV.hist.length;
+    const c=line.split(/\s+/)[0].toLowerCase();
+    if(c==='clear'){ $('srvOut').innerHTML=''; return; }
+    if(c==='exit'||c==='logout'){ closeSrv(); return; }
+    if(line) cSend({t:'adm', a:'cmd', line});
+  };
+}
 function admUI(){
   const old1=$('admBtn'), old2=$('admPanel'); if(old1) old1.remove(); if(old2) old2.remove();
   if(!C.adm || C.phase!=='game') return;
   const b=document.createElement('button'); b.id='admBtn'; b.title='Admin'; b.textContent='👑';
   const pnl=document.createElement('div'); pnl.id='admPanel'; pnl.className='hidden';
   pnl.innerHTML=`<h4>👑 ADMIN</h4>
+    <button id="admSrv">💻 Prieiti prie serverio</button>
     <button id="admGl">👾 Glitch visiems</button>
     <button id="admSkip">⏭ Praleisti klausimą</button>
     <ul><li>🔓 Kiekvienas įsilaužimas pavyksta (tikrasis slaptažodis pažymėtas 👑)</li><li>🛡️ Į tave neįsilaužia ir tavęs neglitchina</li></ul>`;
@@ -1361,6 +1476,7 @@ function admUI(){
   const gl=$('admGl'); let cd=0, cdT=null;
   gl.onclick=()=>{ if(cd>0) return; cSend({t:'adm', a:'glitchAll'}); cd=ADM_GLITCH_CD; gl.disabled=true;
     clearInterval(cdT); cdT=setInterval(()=>{ cd--; gl.textContent=cd>0?`👾 Glitch visiems (${cd} s)`:'👾 Glitch visiems'; if(cd<=0){ gl.disabled=false; clearInterval(cdT); } },1000); gl.textContent=`👾 Glitch visiems (${cd} s)`; };
+  $('admSrv').onclick=()=>{ pnl.classList.add('hidden'); openSrv(); };
   $('admSkip').onclick=()=>{ if(C.phase==='game' && $('main').querySelector('.qtext') && !$('main').querySelector('.exp')) nextQuestion(); };
 }
 function enterPlay(){

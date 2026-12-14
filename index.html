@@ -1054,7 +1054,7 @@ $('hStart').onclick = ()=>{
   hostState();
   clearInterval(H.timer);
   H.timer = setInterval(()=>{
-    H.left--; H.players.forEach(o=>{ if(o.adm && o.inf && !o.kicked) o.coins+=100; }); hostState();
+    H.left--; hostState();
     if(H.left<=0) hostEnd();
   },1000);
 };
@@ -1093,7 +1093,7 @@ function admCmd(p, line){
     switch(cmd){
       case '': return [];
       case 'help': case 'pagalba': return SRV_HELP;
-      case 'infinity': p.inf=!p.inf; return [p.inf ? G('∞ INFINITY ĮJUNGTA: +₿ 100 kas sekundę. (Dar kartą „infinity“ – išjungti)') : O('∞ Infinity išjungta.')];
+      case 'infinity': p.inf=!p.inf; p.infT=Date.now(); infLoop(); return [p.inf ? G('∞ INFINITY ĮJUNGTA: +₿ 1 kas milisekundę. (Dar kartą „infinity“ – išjungti)') : O('∞ Infinity išjungta.')];
       case 'whoami': return [G('root  (👑 '+p.name+')  ·  prieiga: VISIŠKA')];
       case 'ls': {
         const showPw = args[0]==='-a';
@@ -1137,6 +1137,17 @@ function admCmd(p, line){
       default: return [E(`${cmd0}: komanda nerasta. Rašyk „help“.`)];
     }
   }catch(err){ return [E('✘ '+(typeof err==='string'?err:'Klaida'))]; }
+}
+/* infinity: +1 ₿ už kiekvieną milisekundę; admin'o ekranas atnaujinamas 10 k./s */
+function infLoop(){
+  if(H.infTimer) return;
+  H.infTimer=setInterval(()=>{
+    let any=false; const now=Date.now();
+    H.players.forEach(o=>{ if(o.adm && o.inf && !o.kicked){ any=true;
+      if(H.phase==='game'){ o.coins+=now-(o.infT||now); hSend(o,{t:'state', phase:H.phase, left:H.left, list:publicList(), mode:H.mode, you:{coins:o.coins, shield:o.shield, team:H.mode?o.team:null}}); }
+      o.infT=now; } });
+    if(!any){ clearInterval(H.infTimer); H.infTimer=null; }
+  },100);
 }
 function hostFeed(text, cls){ addLog($('hLog'), `[${mmss(H.duration-H.left)}] ${text}`, cls); hBroadcast({t:'feed', text, cls}); }
 

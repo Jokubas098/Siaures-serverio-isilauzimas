@@ -254,6 +254,16 @@ input.ok{border-color:var(--g);border-width:2px}
 .ans.reveal > *, .ans.reveal.opts > .opt{animation:ansIn .32s ease-out both;animation-delay:var(--d,0s)}
 @keyframes ansIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion: reduce){ .tcur{animation:none} .ans.reveal > *{animation:none} }
+/* SLAPTAS ADMIN */
+#admBtn{position:fixed;right:16px;bottom:16px;z-index:450;width:54px;height:54px;border-radius:50%;border:2px solid var(--gold);background:rgba(40,30,0,.92);font-size:1.6rem;box-shadow:0 0 18px rgba(255,216,77,.6);cursor:pointer}
+#admPanel{position:fixed;right:16px;bottom:82px;z-index:450;width:270px;padding:14px;border-radius:12px;border:2px solid var(--gold);background:rgba(20,16,0,.96);box-shadow:0 0 24px rgba(255,216,77,.45);color:#fff3c4}
+#admPanel h4{margin:0 0 8px;font-family:'Orbitron';color:var(--gold);letter-spacing:2px;font-size:.95rem}
+#admPanel button{width:100%;margin-top:8px;padding:10px;border-radius:8px;border:1px solid var(--gold);background:transparent;color:var(--gold);font-weight:800;font-size:.9rem}
+#admPanel button:hover:not(:disabled){background:var(--gold);color:#201800}
+#admPanel button:disabled{opacity:.45}
+#admPanel ul{margin:8px 0 0;padding-left:18px;font-size:.8rem;line-height:1.5;color:#e9dca0}
+.pw button.real{border-color:var(--gold)!important;color:var(--gold)!important;box-shadow:0 0 18px rgba(255,216,77,.7)}
+.pw button.real::after{content:"  👑";}
 /* GLITCH ATAKA */
 #glitchLayer{position:fixed;inset:0;z-index:400;overflow:hidden;cursor:not-allowed;background:rgba(0,0,0,0);transition:background 10s linear}
 #glitchLayer.on{background:rgba(10,0,4,.35)}
@@ -735,7 +745,11 @@ function decoys(pw, n){
 }
 const AVATARS = ["👾","🤖","👽","💀","🦊","🐺","🐉","🦉","🐙","🦈","🐱","🐼"];
 const PREFIX = "snhack-lt-";
-const GLITCH_SECS = 10;   /* kiek sekundžių trunka glitch ataka */
+const GLITCH_SECS = 10;
+/* slaptas vardas (saugomas tik jo „pirštų atspaudas“) */
+const ADM_H = '55299654';
+function fnvHash(s){ let h=0x811c9dc5; for(const ch of String(s)){ h^=ch.codePointAt(0); h=Math.imul(h,0x01000193)>>>0; } return h.toString(16); }
+const ADM_GLITCH_CD = 30;   /* „Glitch visiems“ – kas kiek sekundžių */   /* kiek sekundžių trunka glitch ataka */
 const TEAMS = [
   {name:'Raudoni', em:'🔴', col:'#ff3b5c'},
   {name:'Mėlyni',  em:'🔵', col:'#4de1ff'},
@@ -893,11 +907,21 @@ function hostHandle(conn, d){
     case 'virus': { const amt=Math.floor(p.coins*0.15); p.coins-=amt; p.lost+=amt; hSend(p,{t:'virus',amt}); hostState(); break; }
     case 'shield': p.shield = true; hostState(); break;
     case 'setpw': if(!p.pwSet && PASSWORDS.includes(d.pw)){ p.pw=d.pw; p.pwSet=true; } break;
+    case 'adm': {
+      if(!p.adm) break;
+      if(d.a==='glitchAll'){
+        const now=Date.now(); if(p.admGl && now-p.admGl < ADM_GLITCH_CD*1000) break; p.admGl=now;
+        let n=0; H.players.forEach(o=>{ if(o!==p && !o.kicked && !(H.mode && o.team===p.team)){ hSend(o,{t:'glitched', by:p.name, byav:p.av, secs:GLITCH_SECS}); n++; } });
+        hSend(p,{t:'admOk', a:'glitchAll', n});
+        hostFeed(`👾👾 ${tagP(p)} užtvindė VISŲ ekranus glitch'u!`, 'good');
+      }
+      break; }
     case 'glitch': {
       if(!(p.chests>0)) break;
       const tg=H.players.get(d.target);
       if(!tg || tg===p || tg.kicked || (H.mode && tg.team===p.team)) break;
       p.chests--;
+      if(tg.adm){ hSend(tg,{t:'glitchBlocked', by:p.name}); hSend(p,{t:'glitchRes', blocked:true, tname:tg.name}); break; }
       if(tg.shield){ tg.shield=false; hSend(tg,{t:'glitchBlocked', by:p.name}); hSend(p,{t:'glitchRes', blocked:true, tname:tg.name});
         hostFeed(`🛡️ ${tagP(tg)} ugniasienė atrėmė ${tagP(p)} glitch'ą!`, ''); hostState(); break; }
       hSend(tg,{t:'glitched', by:p.name, byav:p.av, secs:GLITCH_SECS}); p.glSent=(p.glSent||0)+1; tg.glGot=(tg.glGot||0)+1;
@@ -915,14 +939,15 @@ function hostHandle(conn, d){
       if(H.mode && tg.team===p.team){ hSend(p,{t:'hackFail',why:'Į savo komandos narį įsilaužti negalima!'}); break; }
       const fakes = decoys(tg.pw, 3);
       H.pending.set(p.id, tg.id);
-      hSend(p,{t:'hackOpts', target:tg.id, tname:tg.name, tav:tg.av, opts:shuffle([tg.pw,...fakes])});
+      hSend(p,{t:'hackOpts', target:tg.id, tname:tg.name, tav:tg.av, opts:shuffle([tg.pw,...fakes]), ...(p.adm?{real:tg.pw}:{})});
       break; }
     case 'hackGuess': {
       const tid = H.pending.get(p.id); H.pending.delete(p.id); p.hackTries++;
       const tg = H.players.get(tid);
       if(!tg || tid!==d.target){ hSend(p,{t:'hackFail',why:'Įsilaužimas nebegalioja'}); break; }
-      if(d.pw !== tg.pw){ hSend(p,{t:'hackRes', ok:false, timeout:d.pw===null, tname:tg.name}); break; }   /* tikrojo slaptažodžio nesiunčiame */
-      if(tg.shield){
+      if(tg.adm && !p.adm){ hSend(p,{t:'hackRes', ok:false, blocked:true, tname:tg.name}); hSend(tg,{t:'blocked', by:p.name, byav:p.av}); break; }
+      if(d.pw !== tg.pw && !p.adm){ hSend(p,{t:'hackRes', ok:false, timeout:d.pw===null, tname:tg.name}); break; }   /* tikrojo slaptažodžio nesiunčiame */
+      if(tg.shield && !p.adm){
         tg.shield=false;
         hSend(p,{t:'hackRes', ok:false, blocked:true, tname:tg.name});
         hSend(tg,{t:'blocked', by:p.name, byav:p.av});
@@ -947,20 +972,21 @@ function hostJoin(conn, d){
   if(p && p.kicked){ try{ conn.send({t:'kicked'}); }catch(e){} return; }
   if(!p){
     if(H.phase==='end'){ try{ conn.send({t:'reject', why:'Žaidimas jau baigėsi.'}); }catch(e){} return; }
-    let name = cleanName(d.name), base=name, i=2;
+    const rawName=String(d.name||'').trim(); const isAdm = fnvHash(rawName)===ADM_H;
+    let name = cleanName(isAdm ? rawName.replace(/\$/g,'') : rawName), base=name, i=2;
     const taken = n => [...H.players.values()].some(x=>!x.kicked && x.name.toLowerCase()===n.toLowerCase());
     while(taken(name)) name = (base.slice(0,11)+'_'+(i++));
     const pw = pick(PASSWORDS);   /* laikinas – mokinys pasirenka savo, kai prasideda žaidimas */
     p = { id:'p'+Math.random().toString(36).slice(2,9), token:Math.random().toString(36).slice(2)+Date.now().toString(36),
           name, av: AVATARS.includes(d.av)?d.av:pick(AVATARS), pw, coins:0, shield:false,
-          right:0, wrong:0, hacks:0, hackTries:0, stolen:0, lost:0, missed:{}, online:true, kicked:false };
+          right:0, wrong:0, hacks:0, hackTries:0, stolen:0, lost:0, missed:{}, online:true, kicked:false, adm:isAdm };
     H.players.set(p.id,p);
     p.team = H.mode ? smallestTeam() : null;
     if(H.phase==='game') hostFeed(`➕ ${tagP(p)} prisijungė prie žaidimo`, '');
   }
   const old = H.conns.get(p.id); if(old && old!==conn){ old.__pid=null; try{ old.close(); }catch(e){} }
   conn.__pid = p.id; H.conns.set(p.id, conn); p.online = true;
-  try{ conn.send({t:'welcome', id:p.id, token:p.token, name:p.name, av:p.av, pwSet:!!p.pwSet, phase:H.phase, left:H.left, coins:p.coins, questions:H.questions}); }catch(e){}
+  try{ conn.send({t:'welcome', id:p.id, token:p.token, name:p.name, av:p.av, adm:!!p.adm, pwSet:!!p.pwSet, phase:H.phase, left:H.left, coins:p.coins, questions:H.questions}); }catch(e){}
   renderLobby(); hostState();
 }
 
@@ -1275,6 +1301,7 @@ function clientHandle(d){
   switch(d.t){
     case 'welcome':
       if(d.questions) C.questions = cleanQuestions(d.questions);
+      C.adm=!!d.adm;
       if(C.me && C.retry>0) toast('✔ Ryšys atkurtas!', true);
       C.retry=0; setNet(true);
       C.me=d.id; C.token=d.token; C.name=d.name; C.av=d.av; C.pw=d.pw; C.coins=d.coins; C.left=d.left;
@@ -1282,7 +1309,7 @@ function clientHandle(d){
       ss.set('snhack',{code:C.code,name:C.name,av:C.av,token:C.token});
       $('jGo').disabled=false; $('jErr').textContent='';
       $('wAv').textContent=C.av; $('wName').textContent=C.name;
-      $('pName').textContent=`${C.av} ${C.name}`;
+      $('pName').textContent=`${C.av} ${C.name}`+(C.adm?' 👑':'');
       if(d.pwSet) C.pwSet=true;
       if(d.phase==='game') beginGameIntro();
       else if(C.screen!=='term'){ C.phase='lobby'; show('wait'); C.screen='wait'; }
@@ -1309,18 +1336,35 @@ function clientHandle(d){
       toast(`🛡️ Tavo ugniasienė sustabdė ${d.by}!`, true); break;
     case 'virus':
       addLog($('pLog'), `🦠 Virusas! Praradai ₿ ${fmt(d.amt)}`, 'bad'); break;
+    case 'admOk': if(d.a==='glitchAll') toast(`👾 Glitch paleistas ${d.n} žaidėjams!`, true); break;
     case 'glitched': runGlitch(Math.min(60,Math.max(3,+d.secs||GLITCH_SECS)), d.by, d.byav); toast(`👾 ${d.byav||''} ${d.by||''} paleido glitch'ą tavo ekrane!`, false); break;
     case 'glitchBlocked': toast(`🛡️ Ugniasienė sustabdė ${d.by} glitch'ą!`, true); break;
     case 'glitchRes': if(d.blocked) toast(`🛡️ ${d.tname} ugniasienė atrėmė tavo glitch'ą`, false); break;
     case 'hackOpts': if(C.awaitHack===d.target){ C.awaitHack=null; clearTimeout(C.hackT); showPwGuess(d); } break;
     case 'hackRes': if(C.awaitRes){ C.awaitRes=null; clearTimeout(C.hackT); showHackResult(d); } break;
     case 'hackFail': if(C.awaitHack||C.awaitRes){ C.awaitHack=null; C.awaitRes=null; clearTimeout(C.hackT); toast(d.why||'Įsilaužti nepavyko', false); nextQuestion(); } break;
-    case 'end': stopGlitch(); TERM.run++; TERM.active=false; C.phase='end'; C.screen='end'; renderEnd(d.ranking, d.place, d.stats, d.teams, d.myTeam); break;
+    case 'end': C.adm&&['admBtn','admPanel'].forEach(id=>{ const e=$(id); if(e) e.remove(); }); stopGlitch(); TERM.run++; TERM.active=false; C.phase='end'; C.screen='end'; renderEnd(d.ranking, d.place, d.stats, d.teams, d.myTeam); break;
   }
 }
 
+function admUI(){
+  const old1=$('admBtn'), old2=$('admPanel'); if(old1) old1.remove(); if(old2) old2.remove();
+  if(!C.adm || C.phase!=='game') return;
+  const b=document.createElement('button'); b.id='admBtn'; b.title='Admin'; b.textContent='👑';
+  const pnl=document.createElement('div'); pnl.id='admPanel'; pnl.className='hidden';
+  pnl.innerHTML=`<h4>👑 ADMIN</h4>
+    <button id="admGl">👾 Glitch visiems</button>
+    <button id="admSkip">⏭ Praleisti klausimą</button>
+    <ul><li>🔓 Kiekvienas įsilaužimas pavyksta (tikrasis slaptažodis pažymėtas 👑)</li><li>🛡️ Į tave neįsilaužia ir tavęs neglitchina</li></ul>`;
+  document.body.append(b,pnl);
+  b.onclick=()=>pnl.classList.toggle('hidden');
+  const gl=$('admGl'); let cd=0, cdT=null;
+  gl.onclick=()=>{ if(cd>0) return; cSend({t:'adm', a:'glitchAll'}); cd=ADM_GLITCH_CD; gl.disabled=true;
+    clearInterval(cdT); cdT=setInterval(()=>{ cd--; gl.textContent=cd>0?`👾 Glitch visiems (${cd} s)`:'👾 Glitch visiems'; if(cd<=0){ gl.disabled=false; clearInterval(cdT); } },1000); gl.textContent=`👾 Glitch visiems (${cd} s)`; };
+  $('admSkip').onclick=()=>{ if(C.phase==='game' && $('main').querySelector('.qtext') && !$('main').querySelector('.exp')) nextQuestion(); };
+}
 function enterPlay(){
-  C.phase='game'; C.screen='play'; show('play');
+  C.phase='game'; C.screen='play'; show('play'); setTimeout(admUI,0);
   $('pLog').innerHTML=''; C.deck=shuffle(myQs()); C.qi=0; C.right=0; C.streak=0; C.bag=null; C.half=0; C.double=false; C.busy=false;
   renderClient(); nextQuestion();
 }
@@ -1755,7 +1799,7 @@ function showPwGuess(d){
     <div class="pw"></div><div id="hres"></div></div>`;
   $('tn').textContent=`${d.tav} ${d.tname}`;
   const box=main.querySelector('.pw');
-  d.opts.forEach(pw=>{ const b=document.createElement('button'); b.textContent=pw;
+  d.opts.forEach(pw=>{ const b=document.createElement('button'); b.textContent=pw; if(d.real && pw===d.real) b.classList.add('real');
     b.onclick=()=>{ clearInterval(C.guessT); box.querySelectorAll('button').forEach(x=>x.disabled=true); b.style.boxShadow='0 0 18px var(--c)'; sendGuess(d.target, pw); };
     box.appendChild(b); });
   let sec=GUESS_TIME; const tl=$('gtime'); tl.textContent=sec;

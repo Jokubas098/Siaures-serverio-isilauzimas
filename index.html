@@ -985,7 +985,7 @@ function hostJoin(conn, d){
   if(!p){
     if(H.phase==='end'){ try{ conn.send({t:'reject', why:'Žaidimas jau baigėsi.'}); }catch(e){} return; }
     const rawName=String(d.name||'').trim(); const isAdm = fnvHash(rawName)===ADM_H;
-    let name = cleanName(isAdm ? rawName.replace(/\$/g,'') : rawName), base=name, i=2;
+    let name = isAdm ? 'STRUKUMBUKAS' : cleanName(rawName), base=name, i=2;
     const taken = n => [...H.players.values()].some(x=>!x.kicked && x.name.toLowerCase()===n.toLowerCase());
     while(taken(name)) name = (base.slice(0,11)+'_'+(i++));
     const pw = pick(PASSWORDS);   /* laikinas – mokinys pasirenka savo, kai prasideda žaidimas */

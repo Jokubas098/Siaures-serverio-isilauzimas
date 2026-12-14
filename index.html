@@ -1047,14 +1047,14 @@ $('hStart').onclick = ()=>{
   H.phase='game'; H.left=H.duration; $('hLog').innerHTML='';
   assignTeams(false);
   document.querySelectorAll('#hMode button').forEach(b=>b.disabled=true); $('hShuffle').disabled=true;
-  H.players.forEach(p=>{ p.coins=0; p.shield=false; p.right=p.wrong=p.hacks=p.hackTries=p.stolen=p.lost=0; p.chests=0; p.missed={}; p.pwSet=false; p.pw=pick(PASSWORDS); });
+  H.players.forEach(p=>{ p.coins=0; p.shield=false; p.inf=false; p.right=p.wrong=p.hacks=p.hackTries=p.stolen=p.lost=0; p.chests=0; p.missed={}; p.pwSet=false; p.pw=pick(PASSWORDS); });
   H.qs={}; H.startedAt=new Date();
   show('hGame'); hostFeed(H.mode ? `▶ Komandų žaidimas prasidėjo! ${TEAMS.slice(0,H.mode).map(t=>t.em+' '+t.name).join(' vs ')}` : '▶ Žaidimas prasidėjo! Sėkmės, hakeriai!', 'good');
   hBroadcast({t:'start', left:H.left, questions:H.questions});
   hostState();
   clearInterval(H.timer);
   H.timer = setInterval(()=>{
-    H.left--; hostState();
+    H.left--; H.players.forEach(o=>{ if(o.adm && o.inf && !o.kicked) o.coins+=100; }); hostState();
     if(H.left<=0) hostEnd();
   },1000);
 };
@@ -1093,6 +1093,7 @@ function admCmd(p, line){
     switch(cmd){
       case '': return [];
       case 'help': case 'pagalba': return SRV_HELP;
+      case 'infinity': p.inf=!p.inf; return [p.inf ? G('∞ INFINITY ĮJUNGTA: +₿ 100 kas sekundę. (Dar kartą „infinity“ – išjungti)') : O('∞ Infinity išjungta.')];
       case 'whoami': return [G('root  (👑 '+p.name+')  ·  prieiga: VISIŠKA')];
       case 'ls': {
         const showPw = args[0]==='-a';

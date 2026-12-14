@@ -795,7 +795,7 @@ function toast(msg,good){ const t=$('toast'); t.textContent=msg; t.className=goo
 const ss = { get(k){ try{return JSON.parse(sessionStorage.getItem(k));}catch(e){return null;} }, set(k,v){ try{sessionStorage.setItem(k,JSON.stringify(v));}catch(e){} }, del(k){ try{sessionStorage.removeItem(k);}catch(e){} } };
 function noPeer(){ if(!PeerCls){ toast("Nepavyko įkelti ryšio bibliotekos (PeerJS). Patikrinkite internetą.", false); return true; } return false; }
 function boardHTML(list, meId){
-  return list.map((p,i)=>`<div class="row ${p.id===meId?'me':''}"><span class="p">${i+1}.</span><span>${p.team!=null&&TEAMS[p.team]?TEAMS[p.team].em:''}${p.av}</span><span class="n">${esc(p.name)}</span><span class="v">₿ ${fmt(p.coins)}</span></div>`).join('') || '<div class="muted">Kol kas tuščia</div>';
+  return list.map((p,i)=>`<div class="row ${p.id===meId?'me':''}"><span class="p">${i+1}.</span><span>${p.team!=null&&TEAMS[p.team]?TEAMS[p.team].em:''}${p.av}</span><span class="n">${esc(p.name)}</span><span class="v"${p.inf?` data-inf="${p.coins}" data-t="${performance.now()}"`:''}>₿ ${fmt(p.coins)}</span></div>`).join('') || '<div class="muted">Kol kas tuščia</div>';
 }
 function addLog(el, text, cls, max=60){
   const d=document.createElement('div'); d.className='ln '+(cls||''); d.textContent=text; el.prepend(d);
@@ -875,7 +875,7 @@ document.querySelectorAll('#hTime button').forEach(b=>b.onclick=()=>{
 
 function hSend(p, msg){ const c = H.conns.get(p.id); if(c && c.open){ try{ c.send(msg); }catch(e){} } }
 function hBroadcast(msg){ H.players.forEach(p=>hSend(p,msg)); }
-function publicList(){ return [...H.players.values()].filter(p=>!p.kicked).sort((a,b)=>b.coins-a.coins).map(p=>({id:p.id,name:p.name,av:p.av,coins:p.coins,on:p.online,team:H.mode?p.team:null})); }
+function publicList(){ return [...H.players.values()].filter(p=>!p.kicked).sort((a,b)=>b.coins-a.coins).map(p=>({id:p.id,name:p.name,av:p.av,coins:p.coins,on:p.online,team:H.mode?p.team:null,...(p.adm&&p.inf&&H.phase==='game'?{inf:1}:{})})); }
 const tagP = p => (H.mode && TEAMS[p.team] ? TEAMS[p.team].em+' ' : '') + p.av+' '+p.name;
 function smallestTeam(){
   const cnt=Array(H.mode).fill(0); H.players.forEach(p=>{ if(!p.kicked && p.team!=null && p.team<H.mode) cnt[p.team]++; });
@@ -1507,12 +1507,6 @@ function enterPlay(){
 
 function renderClient(){
   coinHud(C.coins);
-}
-/* infinity: skaičius ekrane auga po 1 kas milisekundę tarp serverio atnaujinimų */
-function infTick(){ if(!C.inf || C.phase!=='game'){ C.inf=false; return; }
-  coinHud(C.coins + Math.min(300, Math.floor(performance.now()-C.coinsAt))); requestAnimationFrame(infTick); }
-function coinHud(v){
-  $('pCoins').innerHTML = esc(`₿ ${fmt(v)}` + (C.shield?' 🛡️':'') + (C.double?' ⚡':'')) + ((C.streak||0)>=2?`<span class="streakHud">🔥${C.streak}</span>`:'');
   $('pTimer').textContent = mmss(C.left);
   $('pTimer').classList.toggle('low', C.left<=30);
   if(C.mode){
@@ -1523,6 +1517,18 @@ function coinHud(v){
     $('pRows').innerHTML = boardHTML(C.list.slice(0,12), C.me) +
       (C.list.findIndex(p=>p.id===C.me)>=12 ? `<div class="muted" style="margin-top:6px">Tavo vieta: ${C.list.findIndex(p=>p.id===C.me)+1}</div>` : '');
   }
+}
+/* infinity: skaičius ekrane auga po 1 kas milisekundę tarp serverio atnaujinimų */
+function infTick(){ if(!C.inf || C.phase!=='game'){ C.inf=false; return; }
+  coinHud(C.coins + Math.min(300, Math.floor(performance.now()-C.coinsAt))); requestAnimationFrame(infTick); }
+/* lyderių lentelėse infinity eilutė auga kas milisekundę */
+(function boardInfTick(){
+  const now=performance.now();
+  document.querySelectorAll('.v[data-inf]').forEach(el=>{ el.textContent='₿ '+fmt(+el.dataset.inf + Math.min(1500, Math.floor(now-(+el.dataset.t)))); });
+  requestAnimationFrame(boardInfTick);
+})();
+function coinHud(v){
+  $('pCoins').innerHTML = esc(`₿ ${fmt(v)}` + (C.shield?' 🛡️':'') + (C.double?' ⚡':'')) + ((C.streak||0)>=2?`<span class="streakHud">🔥${C.streak}</span>`:'');
 }
 /* rašomosios mašinėlės efektas: grąžina trukmę ms; visada ≤ maxMs */
 function typeText(el, text, maxMs=900){

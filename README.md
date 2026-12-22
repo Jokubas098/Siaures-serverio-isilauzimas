@@ -1,6 +1,6 @@
 # 💻 Serverio įsilaužimas
 
-Viktorina visai klasei kibernetinio įsilaužimo stiliumi. Įmontuotas Kalėdų klausimų rinkinys, mokytojai gali kurti savo.
+Viktorina visai klasei kibernetinio įsilaužimo stiliumi. Nemokamas demonstracinis klausimų rinkinys veikia be paskyros, o mokytojai su pilna prieiga kuria savo rinkinius.
 
 **Žaisti:** https://jokubas098.github.io/Siaures-serverio-isilauzimas/
 

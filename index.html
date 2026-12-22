@@ -466,6 +466,8 @@ select.right{border-color:var(--g);background:#063b1f;color:#e9fff2}select.wrong
   <div class="tag">// MOKYTOJO PRIEIGA</div>
   <h1 class="glow orb" style="font-size:1.6rem;margin:8px 0 4px">👩‍🏫 Mokytojams</h1>
   <div id="tlBody"></div>
+  <div class="note"><b class="gold">Nori tik išbandyti?</b><br>Žaisk su klase nemokamai ir be paskyros: 22 bendrų žinių klausimai.
+   <div style="text-align:center;margin-top:10px"><button class="btn sm cy" id="tlDemo">▶ Išbandyti nemokamai</button></div></div>
   <div style="margin-top:14px"><button class="btn sm" id="tlBack">← Atgal</button></div>
  </div>
  <div class="hxSide" aria-hidden="true">
@@ -737,6 +739,32 @@ const QUESTIONS = [
   {t:"group", q:"Suskirstyk gyvūnus pagal tai, kur jie gyvena", g:["Arktis (šiaurė)","Antarktida (pietūs)"], a:["Baltasis lokys","Šiaurės elnis","Poliarinė lapė","Imperatoriškasis pingvinas","Adelės pingvinas"], k:[0,0,0,1,1], e:"Baltieji lokiai ir pingvinai niekada nesusitinka – jie gyvena priešinguose Žemės kraštuose!"}
 ];
 
+/* ===================== NEMOKAMAS DEMONSTRACINIS RINKINYS (žaidžiama be paskyros) ===================== */
+const DEMO_QUESTIONS = [
+  {q:"Kuri planeta yra arčiausiai Saulės?", a:["Merkurijus","Venera","Žemė","Marsas"], e:"Toliau eina Venera, Žemė ir Marsas."},
+  {q:"Kuris miestas yra Australijos sostinė?", a:["Kanbera","Sidnėjus","Melburnas","Pertas"], e:"Sidnėjus didesnis, bet sostinė yra Kanbera."},
+  {q:"Kiek kraštinių turi šešiakampis?", a:["6","5","7","8"], e:"Šešiakampis turi šešis kampus ir šešias kraštines."},
+  {q:"Kas parašė poemą „Metai“?", a:["Kristijonas Donelaitis","Maironis","Vincas Kudirka","Žemaitė"], e:"„Metus“ XVIII a. parašė Kristijonas Donelaitis."},
+  {q:"Kiek yra 15 % nuo 200?", a:["30","15","20","45"], e:"10 % yra 20, 5 % yra 10, taigi iš viso 30."},
+  {q:"Kuris iš šių gyvūnų yra žinduolis?", a:["Delfinas","Ryklys","Lašiša","Pingvinas"], e:"Delfinai kvėpuoja plaučiais ir maitina jauniklius pienu."},
+  {q:"Kokia yra vandens cheminė formulė?", a:["H₂O","CO₂","O₂","NaCl"], e:"Vandens molekulę sudaro du vandenilio ir vienas deguonies atomas."},
+  {q:"Kuris žemynas yra didžiausias?", a:["Azija","Afrika","Europa","Antarktida"], e:"Azija didžiausia ir pagal plotą, ir pagal gyventojų skaičių."},
+  {q:"Kas nutapė „Mona Lizą“?", a:["Leonardas da Vinčis","Vincentas van Gogas","Pablas Pikasas","Klodas Monė"], e:"Paveikslas saugomas Luvro muziejuje Paryžiuje."},
+  {q:"Kuris slaptažodis saugiausias?", a:["zuikis-Lempa7-upe-Debesis","123456","slaptazodis","Jonas2014"], e:"Ilgą kelių atsitiktinių žodžių slaptažodį atspėti sunkiausia."},
+  {q:"Ką daryti gavus laišką, kuriame prašoma tavo slaptažodžio?", a:["Neatsakyti ir parodyti suaugusiajam","Nusiųsti slaptažodį","Paspausti nuorodą","Persiųsti draugams"], e:"Tikros įmonės slaptažodžio laišku neprašo."},
+  {t:"tf", q:"Šviesa sklinda greičiau už garsą.", a:["Tiesa"], e:"Todėl žaibą pamatome anksčiau, nei išgirstame griaustinį."},
+  {t:"tf", q:"Voras yra vabzdys.", a:["Melas"], e:"Vorai yra voragyviai: jie turi 8 kojas, o vabzdžiai 6."},
+  {t:"tf", q:"Nulis yra lyginis skaičius.", a:["Tiesa"], e:"Nulis dalijasi iš 2 be liekanos."},
+  {t:"type", q:"Kuri planeta vadinama Raudonąja planeta?", a:["Marsas"], e:"Raudoną spalvą jam suteikia geležies oksidai."},
+  {t:"type", q:"Kokia upė yra ilgiausia Lietuvoje?", a:["Nemunas"], e:"Nemunas įteka į Kuršių marias."},
+  {t:"num", q:"Kuriais metais paskelbtas Lietuvos nepriklausomybės atkūrimo aktas (Kovo 11-osios)?", a:["1990"], tol:"", e:"Aktas paskelbtas 1990 m. kovo 11 d."},
+  {t:"num", q:"Kiek minučių yra dvi su puse valandos?", a:["150"], tol:"", e:"2 × 60 + 30 = 150."},
+  {t:"order", q:"Sudėliok ilgio vienetus nuo mažiausio", a:["Milimetras","Centimetras","Metras","Kilometras"], e:"1 cm = 10 mm, 1 m = 100 cm, 1 km = 1000 m."},
+  {t:"match", q:"Sujunk šalį ir sostinę", a:["Latvija","Estija","Lenkija","Suomija"], b:["Ryga","Talinas","Varšuva","Helsinkis"], e:""},
+  {t:"multi", q:"Kurie skaičiai yra pirminiai?", a:["2","7","13","9","15"], n:3, e:"9 = 3 × 3, o 15 = 3 × 5."},
+  {t:"group", q:"Suskirstyk gyvūnus", g:["Žinduoliai","Paukščiai"], a:["Lapė","Briedis","Šikšnosparnis","Gandras","Pelėda","Pingvinas"], k:[0,0,0,1,1,1], e:"Šikšnosparnis skraido, bet yra žinduolis."}
+];
+
 /* ===================== BENDRA ===================== */
 const PASSWORDS = ["R00t_Acc3ss!","Sh4d0w_404","N30n_Gh0st","Cyb3r_W0lf#","Byt3_Kn1ght","Z3r0_D4y!","Gl1tch_X99","Qu4ntum_7","P1x3l_H4ck","D4rk_N3t$","Fl4sh_B0t","N1nj4_C0d3","H4ck3r_C4t","M4tr1x_01","V1rus_K1ng","T3rm1n4l#","Crypt0_F0x","Syst3m_X0X","L0g1n_B0ss","F1r3W4ll_24","S1gn4l_88","Ech0_D3lt4"];
 const LOOKALIKE = {"0":"oO","o":"0","O":"0","1":"lI!","l":"1I","I":"1l","i":"1!","3":"eE","e":"3","E":"3","4":"aA","a":"4","A":"4","5":"sS","s":"5","S":"5","7":"tT","t":"7","!":"1?","#":"$*","$":"#","*":"#","_":".-",".":"_","x":"X","X":"x","2":"Z","9":"6g","8":"B","B":"8"};
@@ -827,7 +855,7 @@ $('bJoin').onclick = ()=>{
 };
 $('homeCode').onkeydown=e=>{ if(e.key==='Enter') $('bJoin').click(); };
 $('homeCode').oninput=()=>{ $('homeCode').value=$('homeCode').value.replace(/\D/g,'').slice(0,5); };
-$('bHost').onclick = ()=>{ if(noPeer()) return; if(DB) openTeacher(); else startHost(BUILTIN); };
+$('bHost').onclick = ()=>{ if(noPeer()) return; if(DB) openTeacher(); else startHost(DEMO); };
 $('jBack').onclick = ()=> show('home');
 $('eHome').onclick = ()=> { location.href = location.pathname; };
 
@@ -2011,6 +2039,7 @@ function renderEnd(ranking, place, stats, teams, myTeam){
 }
 
 /* ===================== KLAUSIMŲ RINKINIAI ===================== */
+const DEMO = { id:null, builtin:true, title:'Bendros žinios (demonstracinis)', questions:DEMO_QUESTIONS };
 const BUILTIN = { id:null, builtin:true, title:'🎄 Kalėdų viktorina', questions:QUESTIONS };
 const QTYPES={choice:'Pasirinkimas', tf:'Tiesa / Melas', type:'Įrašyti atsakymą', order:'Sudėlioti eilės tvarka', multi:'Keli teisingi', match:'Poros', num:'Skaičius', group:'Grupavimas'};
 function parseNum(v){ const m=String(v??'').replace(/[\s\u00a0]/g,'').replace(/,/g,'.').match(/-?\d+(?:\.\d+)?/); return m?parseFloat(m[0]):NaN; }
@@ -2197,7 +2226,7 @@ function renderVerify(st){
   $('tvOut').onclick=()=>DB.signOut();
 }
 function renderNotTeacher(st){
-  $('tlBody').innerHTML=`<div class="note">🔒 Paskyra <b class="gold"></b> dar neįtraukta į mokytojų sąrašą.<br><br>Paprašykite administratoriaus pridėti šį el. paštą, tada spauskite „Tikrinti dar kartą“.</div>
+  $('tlBody').innerHTML=`<div class="note">🔒 Paskyra <b class="gold"></b> dar neturi pilnos prieigos.<br><br>Pilnoje versijoje kursite savo klausimus ir įkelsite juos iš „Excel“. Prieigos paprašykite <a href="https://jokubas098.github.io/Mano-zaidimai/#pilna" target="_blank" rel="noopener" style="color:var(--c)">svetainėje „Mano žaidimai“</a>, nurodę šį el. paštą. Kai ją gausite, spauskite „Tikrinti dar kartą“.</div>
     <div style="display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap">
       <button class="btn sm" id="tnAgain">↻ Tikrinti dar kartą</button><button class="btn sm red" id="tnOut">Atsijungti</button></div><div class="err" id="tlErr"></div>`;
   $('tlBody').querySelector('b').textContent=st.user.email;
@@ -2205,6 +2234,7 @@ function renderNotTeacher(st){
   $('tnOut').onclick=()=>DB.signOut();
 }
 $('tlBack').onclick=()=>show('home');
+$('tlDemo').onclick=()=>{ if(!noPeer()) startHost(DEMO); };
 
 /* ---------- skydelis ---------- */
 let SETS={mine:[],shared:[]};
@@ -2222,7 +2252,7 @@ async function openDash(msg){
 function setCard(s, kind){
   const el=document.createElement('div'); el.className='set';
   const n=(s.questions||[]).length;
-  const meta = kind==='builtin' ? 'Įmontuotas · matote tik jūs' : kind==='shared' ? `Bendrina: ${s.ownerName||'mokytojas'}` : (s.updated?`Atnaujinta ${s.updated.toLocaleDateString('lt-LT')}`:'');
+  const meta = kind==='demo' ? 'Įmontuotas · nemokamas' : kind==='builtin' ? 'Įmontuotas · matote tik jūs' : kind==='shared' ? `Bendrina: ${s.ownerName||'mokytojas'}` : (s.updated?`Atnaujinta ${s.updated.toLocaleDateString('lt-LT')}`:'');
   el.innerHTML=`<div class="tt"></div><div class="meta">${kl(n)} · ${esc(meta)}${s.shared&&kind==='mine'?'<span class="badge">bendrinamas</span>':''}</div><div class="acts"></div>`;
   el.querySelector('.tt').textContent=s.title;
   const acts=el.querySelector('.acts');
@@ -2243,6 +2273,7 @@ function renderSets(){
   const mine=$('tdMine'); mine.innerHTML='';
   if(DB.state().admin) mine.appendChild(setCard(BUILTIN,'builtin'));   /* Kalėdų viktorina – tik administratoriui */
   SETS.mine.forEach(s=>mine.appendChild(setCard(s,'mine')));
+  mine.appendChild(setCard(DEMO,'demo'));
   if(!mine.children.length) mine.innerHTML='<div class="muted" style="font-size:.85rem">Dar neturite rinkinių. Spauskite „＋ Naujas rinkinys“ arba „⬆ Įkelti iš Excel“.</div>';
   const sh=$('tdShared'); sh.innerHTML='';
   if(!SETS.shared.length) sh.innerHTML='<div class="muted" style="font-size:.85rem">Kol kas niekas nebendrina rinkinių.</div>';

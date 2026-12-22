@@ -178,7 +178,7 @@ input.ok{border-color:var(--g);border-width:2px}
 .flab{font-size:.72rem;color:#5f9c7a;letter-spacing:1px;margin-top:8px}
 .ederr{color:var(--r);font-weight:700;font-size:.85rem;margin-top:6px}
 .pastebox{padding:16px 18px}
-.trow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 10px;border-bottom:1px solid var(--dim);color:#d7ffe8}
+.trow{flex-wrap:wrap;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 10px;border-bottom:1px solid var(--dim);color:#d7ffe8}
 /* KLAUSIMŲ TIPAI */
 .tfopts{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .tfopts .opt{justify-content:center;font-size:1.25rem;padding:22px}
@@ -531,9 +531,10 @@ select.right{border-color:var(--g);background:#063b1f;color:#e9fff2}select.wrong
 <section id="tAdmin" class="tbox panel hidden" style="max-width:640px">
   <div class="tag">// ADMINISTRAVIMAS</div>
   <h1 class="glow orb" style="font-size:1.5rem;margin:8px 0 4px">👥 Mokytojų sąrašas</h1>
-  <p class="muted" style="font-size:.85rem">Tik šiame sąraše esantys el. paštai gali kurti žaidimus ir klausimų rinkinius.</p>
+  <p class="muted" style="font-size:.85rem">Šiame sąraše esantys el. paštai turi pilną versiją. Pasibaigus laikui, prieiga išsijungia pati, o mokytojo rinkiniai lieka išsaugoti.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;text-align:left">
     <input id="taEmail" type="email" placeholder="mokytojo@el.pastas.lt" style="flex:1;min-width:200px">
+    <select id="taTerm" aria-label="Prieigos laikas" style="width:auto"><option value="1">1 mėnuo</option><option value="12">12 mėnesių</option><option value="0">Be termino</option></select>
     <label class="chk"><input type="checkbox" id="taIsAdmin"> administratorius</label>
     <button class="btn sm" id="taAdd">＋ Pridėti</button>
   </div>
@@ -2106,13 +2107,14 @@ const GOOGLE_LOGIN = false;
 const DB = window.__TestDB || (FIREBASE_CONFIG ? makeFirebaseDB(FIREBASE_CONFIG) : null);
 
 function makeFirebaseDB(cfg){
-  let m=null, auth=null, fs=null, user=null, teacher=null, booted=false;
+  let m=null, auth=null, fs=null, user=null, teacher=null, booted=false, expired=null;
   const listeners=[];
   const base=`https://www.gstatic.com/firebasejs/${FB_VER}/`;
   async function checkTeacher(){
-    teacher=null;
+    teacher=null; expired=null;
     if(user && user.emailVerified && user.email){
-      try{ const d=await m.getDoc(m.doc(fs,'mokytojai',user.email.toLowerCase())); teacher=d.exists()?d.data():null; }
+      try{ const d=await m.getDoc(m.doc(fs,'mokytojai',user.email.toLowerCase())); teacher=d.exists()?d.data():null; expired=null;
+        if(teacher && teacher.admin!==true && teacher.iki && teacher.iki.toDate()<=new Date()){ expired=teacher.iki.toDate(); teacher=null; } }
       catch(e){ console.warn('teacher check', e.code||e); teacher=null; }
     }
   }
@@ -2129,7 +2131,8 @@ function makeFirebaseDB(cfg){
     ready,
     booted:()=>booted,
     state(){ return { user: user?{uid:user.uid,email:user.email,name:user.displayName||(user.email||'').split('@')[0],verified:!!user.emailVerified}:null,
-                      teacher:!!teacher, admin:!!(teacher&&teacher.admin===true) }; },
+                      teacher:!!teacher, admin:!!(teacher&&teacher.admin===true),
+                      until:(teacher&&teacher.admin!==true&&teacher.iki)?teacher.iki.toDate():null, expired }; },
     onChange(f){ listeners.push(f); },
     async google(){ await ready; await m.signInWithPopup(auth, new m.GoogleAuthProvider()); },
     async emailIn(e,p){ await ready; await m.signInWithEmailAndPassword(auth,e,p); },
@@ -2147,8 +2150,8 @@ function makeFirebaseDB(cfg){
       if(set.id){ await m.setDoc(m.doc(fs,'rinkiniai',set.id), data); return set.id; }
       const r=await m.addDoc(m.collection(fs,'rinkiniai'), data); return r.id; },
     async deleteSet(id){ await ready; await m.deleteDoc(m.doc(fs,'rinkiniai',id)); },
-    async listTeachers(){ await ready; const s=await m.getDocs(m.collection(fs,'mokytojai')); return s.docs.map(d=>({email:d.id, admin:d.data().admin===true})); },
-    async addTeacher(email,admin){ await ready; await m.setDoc(m.doc(fs,'mokytojai',email), {admin:!!admin}); },
+    async listTeachers(){ await ready; const s=await m.getDocs(m.collection(fs,'mokytojai')); return s.docs.map(d=>({email:d.id, admin:d.data().admin===true, until:d.data().iki?d.data().iki.toDate():null})); },
+    async addTeacher(email,admin,until){ await ready; await m.setDoc(m.doc(fs,'mokytojai',email), until ? {admin:!!admin, iki:until} : {admin:!!admin}); },
     async removeTeacher(email){ await ready; await m.deleteDoc(m.doc(fs,'mokytojai',email)); }
   };
   ready.catch(e=>{ console.error('Firebase', e); });
@@ -2225,11 +2228,16 @@ function renderVerify(st){
   $('tvAgain').onclick=async()=>{ try{ await DB.resendVerify(); $('tlErr').innerHTML='<span class="cyan">Laiškas išsiųstas dar kartą.</span>'; }catch(e){ $('tlErr').textContent=fbErr(e); } };
   $('tvOut').onclick=()=>DB.signOut();
 }
+const ltDate=d=>d.toLocaleDateString('lt-LT');
+/* prieigos pabaiga: po n mėnesių, dienos pabaigoje; pratęsiant skaičiuojama nuo dabartinio termino */
+function addMonths(from,n){ const d=new Date(from), day=d.getDate(); d.setDate(1); d.setMonth(d.getMonth()+n); d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate())); d.setHours(23,59,59,0); return d; }
 function renderNotTeacher(st){
   $('tlBody').innerHTML=`<div class="note">🔒 Paskyra <b class="gold"></b> dar neturi pilnos prieigos.<br><br>Pilnoje versijoje kursite savo klausimus ir įkelsite juos iš „Excel“. Prieigos paprašykite <a href="https://jokubas098.github.io/Mano-zaidimai/#pilna" target="_blank" rel="noopener" style="color:var(--c)">svetainėje „Mano žaidimai“</a>, nurodę šį el. paštą. Kai ją gausite, spauskite „Tikrinti dar kartą“.</div>
     <div style="display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap">
       <button class="btn sm" id="tnAgain">↻ Tikrinti dar kartą</button><button class="btn sm red" id="tnOut">Atsijungti</button></div><div class="err" id="tlErr"></div>`;
   $('tlBody').querySelector('b').textContent=st.user.email;
+  if(st.expired){ const p=document.createElement('p'); p.className='gold'; p.style.marginBottom='10px';
+    p.textContent=`Pilnos versijos laikas baigėsi ${ltDate(st.expired)}. Jūsų klausimų rinkiniai išsaugoti ir vėl atsiras pratęsus prieigą.`; $('tlBody').querySelector('.note').prepend(p); }
   $('tnAgain').onclick=async()=>{ try{ await DB.refresh(); }catch(e){ $('tlErr').textContent=fbErr(e); } };
   $('tnOut').onclick=()=>DB.signOut();
 }
@@ -2241,7 +2249,7 @@ let SETS={mine:[],shared:[]};
 async function openDash(msg){
   show('tDash');
   const st=DB.state();
-  $('tdWho').textContent=`${st.user.name} · ${st.user.email}`+(st.admin?' · administratorius':'');
+  $('tdWho').textContent=`${st.user.name} · ${st.user.email}`+(st.admin?' · administratorius':'')+(st.until?` · prieiga iki ${ltDate(st.until)}`:'');
   $('tdAdmin').classList.toggle('hidden', !st.admin);
   $('tdMsg').textContent = msg||'';
   $('tdMine').innerHTML='<div class="muted"><span class="spinner"></span>Kraunama...</div>'; $('tdShared').innerHTML='';
@@ -2536,24 +2544,36 @@ async function openAdmin(){
   show('tAdmin'); $('taErr').textContent=''; $('taList').innerHTML='<div class="muted"><span class="spinner"></span>Kraunama...</div>';
   let list=[]; try{ list=await DB.listTeachers(); }catch(e){ $('taList').innerHTML=`<div class="red">${esc(fbErr(e))}</div>`; return; }
   const me=(DB.state().user.email||'').toLowerCase();
-  list.sort((a,b)=>a.email.localeCompare(b.email));
+  const ends=t=>t.admin||!t.until?Infinity:+t.until;
+  list.sort((a,b)=>(ends(a)===ends(b)?0:ends(a)-ends(b)) || a.email.localeCompare(b.email));
   $('taList').innerHTML='';
   list.forEach(t=>{
     const r=document.createElement('div'); r.className='trow';
     r.innerHTML=`<span><span class="em"></span>${t.admin?'<span class="badge">admin</span>':''}</span>`;
     r.querySelector('.em').textContent=t.email;
+    if(!t.admin){ const left=t.until?Math.ceil((t.until-new Date())/864e5):null, i=document.createElement('div');
+      i.className=left===null?'muted':left<=0?'red':left<=7?'gold':'muted'; i.style.fontSize='.8rem';
+      i.textContent=left===null?'be termino':left<=0?`baigėsi ${ltDate(t.until)}`:`iki ${ltDate(t.until)}, liko dienų: ${left}`;
+      r.firstChild.appendChild(i); }
+    const acts=document.createElement('span'); acts.style.cssText='display:flex;gap:6px;flex-wrap:wrap'; r.appendChild(acts);
+    if(!t.admin) [[1,'+1 mėn.'],[12,'+12 mėn.']].forEach(([n,l])=>{ const b=document.createElement('button'); b.className='btn sm cy'; b.textContent=l; b.title='Pratęsti prieigą';
+      b.onclick=async()=>{ b.disabled=true; const now=new Date();
+        try{ await DB.addTeacher(t.email,false,addMonths(t.until&&t.until>now?t.until:now,n)); openAdmin(); }catch(e){ b.disabled=false; $('taErr').textContent=fbErr(e); } };
+      acts.appendChild(b); });
     if(t.email!==me){ const x=document.createElement('button'); x.className='btn sm red'; x.textContent='Pašalinti';
       x.onclick=async()=>{ if(x.dataset.sure!=='1'){ x.dataset.sure='1'; x.textContent='Tikrai?'; setTimeout(()=>{x.dataset.sure='';x.textContent='Pašalinti';},3500); return; }
         try{ await DB.removeTeacher(t.email); openAdmin(); }catch(e){ $('taErr').textContent=fbErr(e); } };
-      r.appendChild(x); }
-    else { const s=document.createElement('span'); s.className='muted'; s.style.fontSize='.8rem'; s.textContent='(jūs)'; r.appendChild(s); }
+      acts.appendChild(x); }
+    else { const s=document.createElement('span'); s.className='muted'; s.style.fontSize='.8rem'; s.textContent='(jūs)'; acts.appendChild(s); }
     $('taList').appendChild(r);
   });
 }
 $('taAdd').onclick=async()=>{
   const e=$('taEmail').value.trim().toLowerCase();
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)){ $('taErr').textContent='Įrašykite teisingą el. pašto adresą.'; return; }
-  try{ await DB.addTeacher(e, $('taIsAdmin').checked); $('taEmail').value=''; $('taIsAdmin').checked=false; openAdmin(); }
+  try{ const n=+$('taTerm').value, adm=$('taIsAdmin').checked;
+    if(e===(DB.state().user.email||'').toLowerCase()){ $('taErr').textContent='Savo paskyros čia keisti negalima.'; return; }
+    await DB.addTeacher(e, adm, adm||!n?null:addMonths(new Date(),n)); $('taEmail').value=''; $('taIsAdmin').checked=false; openAdmin(); }
   catch(err){ $('taErr').textContent=fbErr(err); }
 };
 $('taBack').onclick=()=>openDash();

@@ -11,9 +11,15 @@ service cloud.firestore {
     function myEmail() { return request.auth.token.email.lower(); }
     function teacherPath() { return /databases/$(database)/documents/mokytojai/$(myEmail()); }
 
-    // Mokytojas = el. paštas yra kolekcijoje "mokytojai"
-    function isTeacher() { return signedIn() && exists(teacherPath()); }
-    function isAdmin()   { return isTeacher() && get(teacherPath()).data.admin == true; }
+    // Mokytojas = el. paštas yra kolekcijoje "mokytojai" ir prieigos laikas (laukas "iki") nepasibaigęs
+    function teacherData() { return get(teacherPath()).data; }
+    function isListed()  { return signedIn() && exists(teacherPath()); }
+    function isAdmin()   { return isListed() && teacherData().admin == true; }
+    function isTeacher() {
+      return isListed() && (teacherData().admin == true
+        || !('iki' in teacherData())
+        || teacherData().iki > request.time);
+    }
 
     // Mokytojų sąrašas: kiekvienas mato save, administratorius – visus ir gali keisti
     match /mokytojai/{email} {
@@ -21,8 +27,9 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create, update: if isAdmin()
         && email == email.lower()
-        && request.resource.data.keys().hasOnly(['admin'])
-        && request.resource.data.admin is bool;
+        && request.resource.data.keys().hasOnly(['admin', 'iki'])
+        && request.resource.data.admin is bool
+        && (!('iki' in request.resource.data) || request.resource.data.iki is timestamp);
       allow delete: if isAdmin() && email != myEmail();
     }
 
@@ -45,6 +52,45 @@ service cloud.firestore {
         && resource.data.ownerUid == request.auth.uid
         && validSet();
       allow delete: if isTeacher() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Mokytojų prašymai ir pokalbiai („Mano žaidimai“ svetainė)
+    function requestPath(id) { return /databases/$(database)/documents/prasymai/$(id); }
+    function validRequest() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['vardas', 'mokykla', 'zaidimas', 'klase', 'kontaktas', 'moketu', 'nauja', 'sukurta'])
+        && d.keys().hasOnly(['vardas', 'mokykla', 'zaidimas', 'klase', 'kontaktas', 'moketu', 'nauja', 'sukurta'])
+        && d.vardas is string && d.vardas.size() > 0 && d.vardas.size() <= 80
+        && d.mokykla is string && d.mokykla.size() <= 120
+        && d.zaidimas is string && d.zaidimas.size() > 0 && d.zaidimas.size() <= 80
+        && d.klase is string && d.klase.size() <= 120
+        && d.kontaktas is string && d.kontaktas.size() <= 120
+        && d.moketu in ['taip', 'galbūt', 'ne']
+        && d.nauja == true
+        && d.sukurta == request.time;
+    }
+    function validMessage() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['kas', 'tekstas', 'laikas'])
+        && d.keys().hasOnly(['kas', 'tekstas', 'laikas'])
+        && d.tekstas is string && d.tekstas.size() > 0 && d.tekstas.size() <= 1000
+        && d.laikas == request.time
+        && (d.kas == 'mokytojas' || (d.kas == 'autorius' && isAdmin()));
+    }
+    match /prasymai/{id} {
+      allow create: if id.matches('^[A-HJ-NP-Z2-9]{12}$') && validRequest();
+      allow read, delete: if isAdmin();
+      // Mokytojo žinutė gali tik pažymėti pokalbį kaip naują
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nauja'])
+        && (request.resource.data.nauja == true
+          || (request.resource.data.nauja == false && isAdmin()));
+
+      // Žinutes skaito tas, kas žino 12 ženklų kodą. Kodų sąrašą mato tik administratorius
+      match /zinutes/{zinute} {
+        allow read: if true;
+        allow create: if existsAfter(requestPath(id)) && validMessage();
+        allow delete: if isAdmin();
+      }
     }
 
     // Visa kita uždrausta

@@ -16,5 +16,5 @@ Mokytojai prisijungia su Google arba el. paštu ir gali kurti savo klausimų rin
 
 - Nustatymai: `index.html` faile `FIREBASE_CONFIG`.
 - Saugumo taisyklės: `firestore.rules` (įklijuokite Firebase → Firestore → Rules).
-- Mokytojų sąrašas – kolekcija `mokytojai` (dokumento ID = el. paštas mažosiomis raidėmis, laukas `admin: true` administratoriui).
+- Mokytojų sąrašas – kolekcija `mokytojai` (dokumento ID = el. paštas mažosiomis raidėmis, laukas `admin: true` administratoriui, laukas `iki` – prieigos pabaigos laikas; be jo prieiga neterminuota).
 - Kol `FIREBASE_CONFIG` neįrašytas, žaidimas veikia be prisijungimo su įmontuotais Kalėdų klausimais.
